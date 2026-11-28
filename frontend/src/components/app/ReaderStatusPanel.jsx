@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { attendanceTerminalsApi } from "../../api/services";
 import {
   Alert,
@@ -12,36 +12,65 @@ import { formatRelative } from "../../utils/format";
 
 const TERMINAL_ONLINE_TONE = "success";
 const TERMINAL_OFFLINE_TONE = "danger";
+const READY_READINESS = new Set(["ready", "waiting_for_finger"]);
 
-function ReaderStatusPanel({ pollingInterval = 5000 }) {
+export default function ReaderStatusPanel({
+  pollingInterval = 5000,
+  terminal: providedTerminal = null,
+  controlled = false,
+}) {
   const [terminals, setTerminals] = useState([]);
   const [terminalError, setTerminalError] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const poll = useCallback(async () => {
-    setIsLoading(true);
-    setTerminalError(null);
-    try {
-      const result = await attendanceTerminalsApi.list({ limit: 1 });
-      setTerminals(result.terminals || []);
-    } catch (error) {
-      setTerminalError(error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const [isLoading, setIsLoading] = useState(!controlled);
 
   useEffect(() => {
+    if (controlled) return undefined;
+    let cancelled = false;
+
+    const poll = async () => {
+      try {
+        const result = await attendanceTerminalsApi.list({ limit: 1 });
+        if (cancelled) return;
+        setTerminals(result.terminals || []);
+        setTerminalError(null);
+      } catch (error) {
+        if (cancelled) return;
+        setTerminalError(error);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
     poll();
     const timer = window.setInterval(poll, pollingInterval);
-    return () => window.clearInterval(timer);
-  }, [poll, pollingInterval]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [controlled, pollingInterval]);
 
-  if (terminals.length === 0 && !terminalError && isLoading) {
-    return <Spinner rows={1} compact />;
+  if (controlled && !providedTerminal) {
+    return (
+      <div className="lab-reader-status-panel">
+        <div className="lab-reader-status-panel__head">
+          <div>
+            <strong>Attendance terminal</strong>
+            <Badge tone="neutral" dot>Checking</Badge>
+          </div>
+        </div>
+        <div className="lab-reader-status-panel__body">
+          <ThreeDotLoader size="sm" label="Looking for the terminal" />
+          <p className="lab-reader-status__waiting-message">Looking for the terminal…</p>
+        </div>
+      </div>
+    );
   }
 
-  if (terminalError) {
+  if (!controlled && terminals.length === 0 && !terminalError && isLoading) {
+    return <Spinner />;
+  }
+
+  if (!controlled && terminalError) {
     return (
       <Alert tone="danger" title="Terminal status unavailable">
         {terminalError.message || "Could not load terminal status"}
@@ -49,7 +78,7 @@ function ReaderStatusPanel({ pollingInterval = 5000 }) {
     );
   }
 
-  if (terminals.length === 0) {
+  if (!controlled && terminals.length === 0) {
     return (
       <EmptyState
         icon={ShieldIcon}
@@ -59,18 +88,18 @@ function ReaderStatusPanel({ pollingInterval = 5000 }) {
     );
   }
 
-  const terminal = terminals[0];
+  const terminal = controlled ? providedTerminal : terminals[0];
   const reader = terminal.reader;
-  const status = terminal.terminal_status;
   const online = Boolean(terminal.online);
   const readerConnected = reader?.connected;
+  const readerAvailable = reader?.available !== false;
   const readerReadiness = reader?.readiness;
   const lastSeen = reader?.last_seen_at;
   const slotsUsed = terminal.slots_used ?? 0;
   const slotCapacity = terminal.slot_capacity ?? 1000;
   const slotsAvailable = Math.max(0, slotCapacity - slotsUsed);
 
-  const isReady = readerReadiness === "ready";
+  const isReady = READY_READINESS.has(readerReadiness) && readerAvailable;
   const isOnline = online && readerConnected && isReady;
 
   const getReaderStatusTone = () => {
@@ -93,11 +122,6 @@ function ReaderStatusPanel({ pollingInterval = 5000 }) {
   const readerLabel = getReaderStatusLabel();
 
   const readinessClass = isReady ? "lab-reader-status--ready" : "";
-  const labelClass = isReady ? "lab-reader-status--label-ready" : "";
-
-  const readyDotStyle = {
-    animation: isReady ? "pulse 2s ease infinite" : "none",
-  };
 
   const statusMessage = isOnline
     ? <p className="lab-reader-status__ready-message">Reader is ready, you can register a fingerprint</p>
@@ -138,8 +162,7 @@ function ReaderStatusPanel({ pollingInterval = 5000 }) {
       {!isOnline && !isLoading && (
         <ThreeDotLoader
           size="sm"
-          tone="dark"
-          label="Loading"
+          label="Waiting for the reader"
           className="lab-reader-status__loader"
         />
       )}
@@ -147,30 +170,4 @@ function ReaderStatusPanel({ pollingInterval = 5000 }) {
   );
 }
 
-export default function useReaderStatus(pollingInterval = 5000) {
-  const [terminals, setTerminals] = useState([]);
-  const [terminalError, setTerminalError] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
 
-  const poll = useCallback(async () => {
-    try {
-      const result = await attendanceTerminalsApi.list({ limit: 1 });
-      setTerminals(result.terminals || []);
-      setTerminalError(null);
-    } catch (error) {
-      setTerminalError(error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    poll();
-    const timer = window.setInterval(poll, pollingInterval);
-    return () => window.clearInterval(timer);
-  }, [poll, pollingInterval]);
-
-  return { terminals, terminalError, isLoading };
-}
-
-export { ReaderStatusPanel };

@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { membersManagementApi } from "../../../api/services";
 import { useApiResource } from "../../../hooks/useApiResource";
-import MemberEnrollmentDialog from "./MemberEnrollmentDialog";
-import MemberRegistrationProgress from "./MemberRegistrationProgress";
+import AddMemberDialog from "./AddMemberDialog";
 import { ConfirmDialog, Modal } from "../../../components/app/Modal";
 import {
   Alert,
@@ -18,13 +17,11 @@ import {
   Pagination,
   Panel,
   Select,
-  SegmentedControl,
   StatusBadge,
   TextInput,
 } from "../../../components/app/Ui";
 import {
   EditIcon,
-  ArrowUpIcon,
   ExternalIcon,
   KeyIcon,
   MailIcon,
@@ -49,13 +46,6 @@ const STATUS_OPTIONS = [
   { value: "inactive", label: "Inactive" },
   { value: "deactivated", label: "Deactivated" },
 ];
-
-const IDENTIFIER_TYPE_OPTIONS = [
-  { value: "usn", label: "USN" },
-  { value: "roll_number", label: "Roll Number" },
-];
-
-const REGISTRATION_ACADEMIC_YEARS = [1, 2, 3, 4];
 
 function EditMemberDialog({ member, onClose, onSaved }) {
   const [name, setName] = useState(member.name || "");
@@ -225,344 +215,6 @@ function EditMemberDialog({ member, onClose, onSaved }) {
             disabled={saving}
           />
         </Field>
-      </form>
-    </Modal>
-  );
-}
-
-// Maps backend rejections (see createMember in members_management.go) to the
-// form field they belong to. Anything unrecognised stays in the banner.
-function mapCreateMemberError(error, isUSN) {
-  const message = String(error?.message || "");
-  const details = Array.isArray(error?.details) ? error.details : [];
-  const all = [message, ...details].join(" | ");
-  const fieldErrors = {};
-
-  if (/branch is required/i.test(all)) fieldErrors.branch = "Branch is required.";
-  if (/section is required/i.test(all)) fieldErrors.section = "Section is required.";
-  if (/academic year/i.test(all)) fieldErrors.academic_year = "Academic year must be between 1 and 4.";
-  if (/valid gmail address/i.test(all)) {
-    fieldErrors.email = "Enter a valid Gmail address ending in @gmail.com.";
-  }
-  if (/an account with this email already exists/i.test(all)) {
-    fieldErrors.email = "An account with this email already exists.";
-  }
-  if (/this usn is already registered/i.test(all)) {
-    fieldErrors.identifier = "This USN is already registered.";
-  }
-  if (/this roll number is already registered/i.test(all)) {
-    fieldErrors.identifier = "This roll number is already registered.";
-  }
-  if (/login id is already registered/i.test(all)) {
-    fieldErrors.identifier = isUSN
-      ? "This USN is already registered."
-      : "This roll number is already registered.";
-  }
-  if (/phone number already exists/i.test(all)) {
-    fieldErrors.phone = "An account with this phone number already exists.";
-  }
-  if (/valid phone number/i.test(all)) {
-    fieldErrors.phone = "Use an international format such as +919876543210.";
-  }
-  if (/usn must be/i.test(all)) fieldErrors.identifier = "USN must be 6-15 letters and digits.";
-  if (/roll number contains/i.test(all)) {
-    fieldErrors.identifier = "Roll Number contains invalid characters.";
-  }
-
-  if (Object.keys(fieldErrors).length) {
-    return { fieldErrors, banner: null };
-  }
-  return { fieldErrors: null, banner: error };
-}
-
-function CreateMemberDialog({ onClose, onCreated }) {
-  const [values, setValues] = useState({
-    name: "",
-    academic_year: "1",
-    identifier_type: "",
-    identifier: "",
-    branch: "",
-    section: "",
-    email: "",
-    phone: "",
-  });
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [branchOptions, setBranchOptions] = useState(["CSE"]);
-  const [sectionOptions, setSectionOptions] = useState(["A", "B", "C"]);
-
-  useEffect(() => {
-    let cancelled = false;
-    membersManagementApi
-      .list({ per_page: 100 })
-      .then((result) => {
-        if (cancelled) return;
-        const members = result?.members ?? [];
-        const branches = [...new Set(members.map((m) => (m.branch || "").trim()).filter(Boolean))];
-        const sections = [...new Set(members.map((m) => (m.section || "").trim()).filter(Boolean))];
-        if (branches.length) setBranchOptions(branches.sort());
-        if (sections.length) setSectionOptions(sections.sort());
-      })
-      .catch(() => {
-        // Keep the default options when the list cannot be loaded.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const identifierLabel =
-    values.identifier_type === "usn"
-      ? "USN"
-      : values.identifier_type === "roll_number"
-        ? "Roll Number"
-        : "Identifier";
-  const loginIdSource =
-    values.identifier_type === "usn"
-      ? "USN"
-      : values.identifier_type === "roll_number"
-        ? "Roll Number"
-        : "selected identifier";
-
-  const update = (key) => (event) => {
-    setValues((current) => ({ ...current, [key]: event.target.value }));
-  };
-
-  const updateIdentifierType = (identifierType) => {
-    setValues((current) => {
-      if (current.identifier_type === identifierType) return current;
-      return { ...current, identifier_type: identifierType, identifier: "" };
-    });
-    setErrors((current) => ({
-      ...current,
-      identifierType: undefined,
-      identifier: undefined,
-    }));
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    if (saving) return;
-
-    const identifier = values.identifier.trim();
-    const nextErrors = {};
-    if (!values.name.trim()) nextErrors.name = "Name is required.";
-    if (!values.identifier_type) {
-      nextErrors.identifierType = "Select USN or Roll Number.";
-    }
-    if (!identifier) {
-      nextErrors.identifier = `${identifierLabel} is required.`;
-    } else if (values.identifier_type === "usn" && !/^[A-Z0-9]{6,15}$/i.test(identifier)) {
-      nextErrors.identifier = "USN must be 6-15 letters and digits.";
-    } else if (values.identifier_type === "roll_number" && !/^[\w-]+$/.test(identifier)) {
-      nextErrors.identifier = "Roll Number contains invalid characters.";
-    }
-    if (!values.branch.trim()) nextErrors.branch = "Branch is required.";
-    if (!values.section.trim()) nextErrors.section = "Section is required.";
-    if (values.email.trim() && !/^[^\s@]+@gmail\.com$/i.test(values.email.trim())) {
-      nextErrors.email = "Enter a valid Gmail address ending in @gmail.com.";
-    }
-    if (values.phone.trim() && !/^\+?[1-9]\d{7,14}$/.test(values.phone.trim())) {
-      nextErrors.phone = "Use an international format such as +919876543210.";
-    }
-
-    setErrors(nextErrors);
-    setFormError(null);
-    if (Object.keys(nextErrors).length) return;
-
-    const isUSN = values.identifier_type === "usn";
-    setSaving(true);
-    try {
-      const result = await membersManagementApi.create({
-        name: values.name.trim(),
-        academic_year: Number(values.academic_year),
-        identifier_type: values.identifier_type,
-        usn: isUSN ? identifier.toUpperCase() : "",
-        roll_number: isUSN ? "" : identifier,
-        branch: values.branch.trim(),
-        section: values.section.trim(),
-        email: values.email.trim().toLowerCase(),
-        phone: values.phone.trim(),
-      });
-      onCreated(result);
-    } catch (error) {
-      const mapped = mapCreateMemberError(error, isUSN);
-      if (mapped.fieldErrors) {
-        setErrors((current) => ({ ...current, ...mapped.fieldErrors }));
-      }
-      if (mapped.banner) {
-        setFormError(mapped.banner);
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Add member · Member information"
-      description="Start with the details needed to create a member record."
-      size="lg"
-      footer={
-        <>
-          <AppButton variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
-          </AppButton>
-          <AppButton form="create-member-form" type="submit" variant="primary" loading={saving}>
-            Continue to fingerprint
-          </AppButton>
-        </>
-      }
-    >
-      <form id="create-member-form" className="lab-form-stack" onSubmit={handleSubmit} noValidate>
-        <MemberRegistrationProgress current={1} />
-
-        {formError && (
-          <Alert tone="danger" title="Member could not be created">
-            {formError.message}
-          </Alert>
-        )}
-
-        <Alert tone="info" title="What happens next">
-          A login ID is created from the {loginIdSource}. The account stays inactive until
-          fingerprint enrollment is complete, and the member can set a password using Forgot
-          password after activation.
-        </Alert>
-
-        <div className="lab-form-grid">
-          <Field label="Full name" htmlFor="new-member-name" error={errors.name} required>
-            <TextInput
-              id="new-member-name"
-              value={values.name}
-              onChange={update("name")}
-              autoComplete="name"
-              disabled={saving}
-            />
-          </Field>
-          <Field label="Academic year" htmlFor="new-member-year" error={errors.academic_year} required>
-            <Select
-              id="new-member-year"
-              value={values.academic_year}
-              onChange={update("academic_year")}
-              disabled={saving}
-            >
-              {REGISTRATION_ACADEMIC_YEARS.map((year) => (
-                <option key={year} value={year}>Year {year}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            label="Identifier type"
-            error={errors.identifierType}
-            hint="Choose whether this member signs in with a USN or a Roll Number."
-            required
-            className="lab-span-2"
-          >
-            <SegmentedControl
-              options={IDENTIFIER_TYPE_OPTIONS}
-              value={values.identifier_type}
-              onChange={updateIdentifierType}
-              label="Member identifier type"
-              disabled={saving}
-            />
-          </Field>
-          <Field
-            label={identifierLabel}
-            htmlFor="new-member-identifier"
-            error={errors.identifier}
-            hint={
-              values.identifier_type === "usn"
-                ? "Enter the member's university seat number."
-                : values.identifier_type === "roll_number"
-                  ? "Enter the member's college roll number."
-                  : "Select an identifier type above to enter the value."
-            }
-            required
-          >
-            <TextInput
-              id="new-member-identifier"
-              value={values.identifier}
-              onChange={update("identifier")}
-              placeholder={
-                values.identifier_type === "usn"
-                  ? "4AL25CS000"
-                  : values.identifier_type === "roll_number"
-                    ? "Roll number"
-                    : "Select an identifier type first"
-              }
-              autoCapitalize={values.identifier_type === "usn" ? "characters" : "none"}
-              spellCheck="false"
-              disabled={saving || !values.identifier_type}
-            />
-          </Field>
-          <Field label="Branch" htmlFor="new-member-branch" error={errors.branch} required>
-            <TextInput
-              id="new-member-branch"
-              list="new-member-branch-options"
-              value={values.branch}
-              onChange={update("branch")}
-              placeholder="CSE"
-              autoComplete="off"
-              disabled={saving}
-            />
-            <datalist id="new-member-branch-options">
-              {branchOptions.map((option) => (
-                <option key={option} value={option} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Section" htmlFor="new-member-section" error={errors.section} required>
-            <TextInput
-              id="new-member-section"
-              list="new-member-section-options"
-              value={values.section}
-              onChange={update("section")}
-              placeholder="A"
-              autoComplete="off"
-              disabled={saving}
-            />
-            <datalist id="new-member-section-options">
-              {sectionOptions.map((option) => (
-                <option key={option} value={option} />
-              ))}
-            </datalist>
-          </Field>
-          <Field
-            label="Gmail address"
-            htmlFor="new-member-email"
-            error={errors.email}
-            hint="Optional. Confirmation and account recovery emails are sent here."
-          >
-            <TextInput
-              id="new-member-email"
-              type="email"
-              value={values.email}
-              onChange={update("email")}
-              autoComplete="email"
-              placeholder="member@gmail.com"
-              disabled={saving}
-            />
-          </Field>
-          <Field
-            label="Phone"
-            htmlFor="new-member-phone"
-            error={errors.phone}
-            hint="Optional. Use an international format."
-          >
-            <TextInput
-              id="new-member-phone"
-              type="tel"
-              value={values.phone}
-              onChange={update("phone")}
-              autoComplete="tel"
-              placeholder="+919876543210"
-              disabled={saving}
-            />
-          </Field>
-        </div>
       </form>
     </Modal>
   );
@@ -756,17 +408,14 @@ export default function MembersPage() {
   const [searchInput, setSearchInput] = useState("");
   const [filters, setFilters] = useState({ search: "", status: "", year: "", page: 1 });
   const [selectedId, setSelectedId] = useState(null);
-  const [selectedIds, setSelectedIds] = useState(new Set());
   const [detail, setDetail] = useState(null);
   const [detailEnrollment, setDetailEnrollment] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
   const [editing, setEditing] = useState(null);
-  const [creating, setCreating] = useState(false);
-  const [enrolling, setEnrolling] = useState(null);
+  const [adding, setAdding] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
   const [actionBusy, setActionBusy] = useState(null);
-  const [otpAction, setOtpAction] = useState(null);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
 
@@ -849,79 +498,6 @@ export default function MembersPage() {
     }
   };
 
-  const handlePromoteSelected = async () => {
-    if (selectedIds.size === 0) return;
-    setActionBusy("promote_selected");
-    setActionError(null);
-    try {
-      const memberIds = Array.from(selectedIds);
-      for (const id of memberIds) {
-        await membersManagementApi.updateStatus(id, "active");
-      }
-      setNotice(`Promoted ${memberIds.length} member(s) to active.`);
-      resource.reload();
-    } catch (error) {
-      setActionError(error);
-    } finally {
-      setActionBusy(null);
-      setSelectedIds(new Set());
-    }
-  };
-
-  const handlePromoteAllActive = async () => {
-    setActionBusy("promote_all_active");
-    setActionError(null);
-    try {
-      const result = await membersManagementApi.listMembers({
-        status: "inactive",
-        page: 1,
-        per_page: 1000,
-      });
-      const inactiveMembers = result.members ?? [];
-      const memberIds = inactiveMembers.map((m) => m.id);
-      if (memberIds.length === 0) {
-        setNotice("No inactive members to promote.");
-        return;
-      }
-      for (const id of memberIds) {
-        await membersManagementApi.updateStatus(id, "active");
-      }
-      setNotice(`Promoted ${memberIds.length} member(s) to active.`);
-      resource.reload();
-    } catch (error) {
-      setActionError(error);
-    } finally {
-      setActionBusy(null);
-    }
-  };
-
-  const handleOtpAction = async (type, memberId) => {
-    setOtpAction({ type, memberId });
-  };
-
-  const handleOtpConfirm = async (otpCode) => {
-    if (!otpAction) return;
-    setActionBusy(otpAction.type);
-    setActionError(null);
-    try {
-      if (otpAction.type === "delete") {
-        await membersManagementApi.deactivate(otpAction.member.id);
-        setNotice("Member account deactivated successfully.");
-        resource.reload();
-      } else if (otpAction.type === "promote") {
-        await membersManagementApi.updateStatus(otpAction.member.id, "active");
-        setNotice("Member promoted to active successfully.");
-        resource.reload();
-      }
-      setOtpAction(null);
-    } catch (error) {
-      setActionError(error);
-    } finally {
-      setOtpAction(null);
-      setActionBusy(null);
-    }
-  };
-
   return (
     <>
       <PageHeader
@@ -929,7 +505,7 @@ export default function MembersPage() {
         title="Members"
         description="Search, review and manage official member records."
         actions={
-          <AppButton variant="primary" onClick={() => setCreating(true)}>
+          <AppButton variant="primary" onClick={() => setAdding({})}>
             <PlusIcon className="h-4 w-4" />
             Add member
           </AppButton>
@@ -994,14 +570,6 @@ export default function MembersPage() {
             <AppButton type="submit" variant="outline" size="sm">
               Apply
             </AppButton>
-            <AppButton variant="primary" onClick={handlePromoteSelected} disabled={selectedIds.size === 0 || actionBusy}>
-              <ArrowUpIcon className="h-3.5 w-3.5 me-2" />
-              Promote selected
-            </AppButton>
-            <AppButton variant="primary" onClick={handlePromoteAllActive} disabled={actionBusy}>
-              <ArrowUpIcon className="h-3.5 w-3.5 me-2" />
-              Promote all active
-            </AppButton>
           </div>
         </form>
 
@@ -1021,22 +589,6 @@ export default function MembersPage() {
               <table className="lab-table lab-table--members">
                 <thead>
                   <tr>
-                    <th>
-                      <label className="lab-table-selector">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.size === members.length && members.length > 0}
-                          onChange={() => {
-                            if (selectedIds.size === members.length && members.length > 0) {
-                              setSelectedIds(new Set());
-                            } else {
-                              setSelectedIds(new Set(members.map((m) => m.id)));
-                            }
-                          }}
-                        />
-                        <span className="lab-checkbox-icon" aria-hidden="true" />
-                      </label>
-                    </th>
                     <th>Member</th>
                     <th>Academic</th>
                     <th>Status</th>
@@ -1050,20 +602,6 @@ export default function MembersPage() {
                     <tr key={member.id}>
                       <td>
                         <div className="lab-member-cell">
-                          <label className="lab-table-selector">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.has(member.id)}
-                              onChange={() => {
-                                if (selectedIds.has(member.id)) {
-                                  setSelectedIds(new Set([...selectedIds].filter((id) => id !== member.id)));
-                                } else {
-                                  setSelectedIds(new Set([...selectedIds, member.id]));
-                                }
-                              }}
-                            />
-                            <span className="lab-checkbox-icon" aria-hidden="true" />
-                          </label>
                           <Avatar name={member.name} size="sm" />
                           <div>
                             <strong>{member.name}</strong>
@@ -1108,9 +646,20 @@ export default function MembersPage() {
                       </td>
                       <td>{formatDate(member.created_at)}</td>
                       <td>
-                        <AppButton variant="ghost" size="sm" onClick={() => loadMember(member.id)}>
-                          View
-                        </AppButton>
+                        <div className="lab-member-row-actions">
+                          {member.status === "pending_enrollment" && (
+                            <AppButton
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setAdding({ resumeMember: member })}
+                            >
+                              Resume enrollment
+                            </AppButton>
+                          )}
+                          <AppButton variant="ghost" size="sm" onClick={() => loadMember(member.id)}>
+                            View
+                          </AppButton>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1145,52 +694,42 @@ export default function MembersPage() {
             setDetailError(null);
           }}
           onEdit={() => setEditing(detail)}
-          onEnroll={() => setEnrolling({ member: detail, enrollment: detailEnrollment })}
+          onEnroll={() => {
+            const pendingMember = detail;
+            setSelectedId(null);
+            setDetail(null);
+            setDetailEnrollment(null);
+            setDetailError(null);
+            setAdding({ resumeMember: pendingMember });
+          }}
           onForceReset={() => setConfirmAction({ type: "reset", member: detail })}
           onDeactivate={() => setConfirmAction({ type: "deactivate", member: detail })}
           onStatusChange={handleStatusChange}
         />
       )}
 
-      {creating && (
-        <CreateMemberDialog
-          onClose={() => setCreating(false)}
-          onCreated={(result) => {
-            setCreating(false);
-            setNotice(
-              result.message ||
-                "Member details saved. Continue with fingerprint enrollment.",
-            );
+      {adding && (
+        <AddMemberDialog
+          key={adding.resumeMember?.id ?? "new"}
+          resumeMember={adding.resumeMember || null}
+          onClose={(result) => {
+            setAdding(null);
+            if (result?.notice) setNotice(result.notice);
+            resource.reload();
+          }}
+          onCreated={() => {
+            setNotice(null);
             setFilters((current) => ({ ...current, page: 1 }));
             resource.reload();
-            setEnrolling({
-              member: result.member,
-              enrollment: result.enrollment || null,
-            });
           }}
-        />
-      )}
-
-      {enrolling && (
-        <MemberEnrollmentDialog
-          member={enrolling.member}
-          initialEnrollment={enrolling.enrollment}
-          onClose={() => setEnrolling(null)}
           onFinalized={(result) => {
-            setNotice(result.message || "Fingerprint enrollment complete. Member activated.");
+            setNotice(result?.message || "Fingerprint enrollment complete. Member activated.");
             resource.reload();
-            if (selectedId && result.member?.id === selectedId) {
-              setDetail(result.member);
-              setDetailEnrollment(result.enrollment || null);
-            }
           }}
-          onCancelled={(result) => {
-            setNotice(result.message || "Registration cancelled.");
-            setEnrolling(null);
-            setSelectedId(null);
-            setDetail(null);
-            setDetailEnrollment(null);
+          onViewMember={(member) => {
+            setAdding(null);
             resource.reload();
+            loadMember(member.id);
           }}
         />
       )}

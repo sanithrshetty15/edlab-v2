@@ -1,8 +1,8 @@
 import { CheckIcon } from "../../../components/app/AppIcons";
 
 const REGISTRATION_STEPS = [
-  { id: "details", label: "Member Information" },
-  { id: "fingerprint", label: "Fingerprint Enrollment" },
+  { id: "details", label: "Member details" },
+  { id: "fingerprint", label: "Fingerprint" },
 ];
 
 export default function MemberRegistrationProgress({ current = 1 }) {

@@ -406,8 +406,22 @@ export function DownloadIcon(props) {
 export function ShieldIcon(props) {
   return (
     <Icon {...props}>
-      <path d="M12 3 4 6v5c0 5 3.5 8.4 8 10 4.5-1.6 8-5 8-10V6l-8-3Z" />
+      <path d="M12 3 4.5 6v5.5c0 4.6 3.1 7.9 7.5 9.5 4.4-1.6 7.5-4.9 7.5-9.5V6L12 3Z" />
       <path d="m9 12 2 2 4-4" />
+    </Icon>
+  );
+}
+
+export function FingerprintIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 10a2 2 0 0 0-2 2c0 3.5-.6 6.3-1.8 8.4" />
+      <path d="M8.5 6.8a6 6 0 0 1 7 0" />
+      <path d="M5.8 4.6a10 10 0 0 1 12.4 0" />
+      <path d="M14 12a2 2 0 0 0-2-2" />
+      <path d="M14 12c0 3.6-.7 6.6-2 9" />
+      <path d="M10 12a2 2 0 0 1 4 0" />
+      <path d="M10 12c0 3.3-.6 6-1.7 8" />
     </Icon>
   );
 }
