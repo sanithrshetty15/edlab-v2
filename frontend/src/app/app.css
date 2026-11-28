@@ -1309,6 +1309,18 @@ body.password-mode::selection {
   opacity: 0.7;
 }
 
+/* Keep browser autofill on the same dark surface with light text. */
+.lab-input:-webkit-autofill,
+.lab-input:-webkit-autofill:hover,
+.lab-input:-webkit-autofill:focus,
+.lab-input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--lab-text);
+  caret-color: var(--lab-text);
+  transition: background-color 9999s ease-out 0s;
+  -webkit-box-shadow: 0 0 0 1000px #0d110c inset;
+  box-shadow: 0 0 0 1000px #0d110c inset;
+}
+
 .lab-input:focus {
   outline: none;
   border-color: var(--lab-accent-line);

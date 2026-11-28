@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { membersManagementApi } from "../../../api/services";
 import { useApiResource } from "../../../hooks/useApiResource";
 import MemberEnrollmentDialog from "./MemberEnrollmentDialog";
@@ -244,6 +244,28 @@ function CreateMemberDialog({ onClose, onCreated }) {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [branchOptions, setBranchOptions] = useState(["CSE"]);
+  const [sectionOptions, setSectionOptions] = useState(["A", "B", "C"]);
+
+  useEffect(() => {
+    let cancelled = false;
+    membersManagementApi
+      .list({ per_page: 100 })
+      .then((result) => {
+        if (cancelled) return;
+        const members = result?.members ?? [];
+        const branches = [...new Set(members.map((m) => (m.branch || "").trim()).filter(Boolean))];
+        const sections = [...new Set(members.map((m) => (m.section || "").trim()).filter(Boolean))];
+        if (branches.length) setBranchOptions(branches.sort());
+        if (sections.length) setSectionOptions(sections.sort());
+      })
+      .catch(() => {
+        // Keep the default options when the list cannot be loaded.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const identifierLabel =
     values.identifier_type === "usn"
@@ -315,7 +337,7 @@ function CreateMemberDialog({ onClose, onCreated }) {
         roll_number: isUSN ? "" : identifier,
         branch: values.branch.trim(),
         section: values.section.trim(),
-        email: values.email.trim(),
+        email: values.email.trim().toLowerCase(),
         phone: values.phone.trim(),
       });
       onCreated(result);
@@ -428,20 +450,34 @@ function CreateMemberDialog({ onClose, onCreated }) {
           <Field label="Branch" htmlFor="new-member-branch" error={errors.branch} required>
             <TextInput
               id="new-member-branch"
+              list="new-member-branch-options"
               value={values.branch}
               onChange={update("branch")}
               placeholder="CSE"
+              autoComplete="off"
               disabled={saving}
             />
+            <datalist id="new-member-branch-options">
+              {branchOptions.map((option) => (
+                <option key={option} value={option} />
+              ))}
+            </datalist>
           </Field>
           <Field label="Section" htmlFor="new-member-section" error={errors.section} required>
             <TextInput
               id="new-member-section"
+              list="new-member-section-options"
               value={values.section}
               onChange={update("section")}
               placeholder="A"
+              autoComplete="off"
               disabled={saving}
             />
+            <datalist id="new-member-section-options">
+              {sectionOptions.map((option) => (
+                <option key={option} value={option} />
+              ))}
+            </datalist>
           </Field>
           <Field
             label="Gmail address"
