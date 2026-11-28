@@ -230,6 +230,51 @@ function EditMemberDialog({ member, onClose, onSaved }) {
   );
 }
 
+// Maps backend rejections (see createMember in members_management.go) to the
+// form field they belong to. Anything unrecognised stays in the banner.
+function mapCreateMemberError(error, isUSN) {
+  const message = String(error?.message || "");
+  const details = Array.isArray(error?.details) ? error.details : [];
+  const all = [message, ...details].join(" | ");
+  const fieldErrors = {};
+
+  if (/branch is required/i.test(all)) fieldErrors.branch = "Branch is required.";
+  if (/section is required/i.test(all)) fieldErrors.section = "Section is required.";
+  if (/academic year/i.test(all)) fieldErrors.academic_year = "Academic year must be between 1 and 4.";
+  if (/valid gmail address/i.test(all)) {
+    fieldErrors.email = "Enter a valid Gmail address ending in @gmail.com.";
+  }
+  if (/an account with this email already exists/i.test(all)) {
+    fieldErrors.email = "An account with this email already exists.";
+  }
+  if (/this usn is already registered/i.test(all)) {
+    fieldErrors.identifier = "This USN is already registered.";
+  }
+  if (/this roll number is already registered/i.test(all)) {
+    fieldErrors.identifier = "This roll number is already registered.";
+  }
+  if (/login id is already registered/i.test(all)) {
+    fieldErrors.identifier = isUSN
+      ? "This USN is already registered."
+      : "This roll number is already registered.";
+  }
+  if (/phone number already exists/i.test(all)) {
+    fieldErrors.phone = "An account with this phone number already exists.";
+  }
+  if (/valid phone number/i.test(all)) {
+    fieldErrors.phone = "Use an international format such as +919876543210.";
+  }
+  if (/usn must be/i.test(all)) fieldErrors.identifier = "USN must be 6-15 letters and digits.";
+  if (/roll number contains/i.test(all)) {
+    fieldErrors.identifier = "Roll Number contains invalid characters.";
+  }
+
+  if (Object.keys(fieldErrors).length) {
+    return { fieldErrors, banner: null };
+  }
+  return { fieldErrors: null, banner: error };
+}
+
 function CreateMemberDialog({ onClose, onCreated }) {
   const [values, setValues] = useState({
     name: "",
@@ -342,7 +387,13 @@ function CreateMemberDialog({ onClose, onCreated }) {
       });
       onCreated(result);
     } catch (error) {
-      setFormError(error);
+      const mapped = mapCreateMemberError(error, isUSN);
+      if (mapped.fieldErrors) {
+        setErrors((current) => ({ ...current, ...mapped.fieldErrors }));
+      }
+      if (mapped.banner) {
+        setFormError(mapped.banner);
+      }
     } finally {
       setSaving(false);
     }
@@ -391,7 +442,7 @@ function CreateMemberDialog({ onClose, onCreated }) {
               disabled={saving}
             />
           </Field>
-          <Field label="Academic year" htmlFor="new-member-year" required>
+          <Field label="Academic year" htmlFor="new-member-year" error={errors.academic_year} required>
             <Select
               id="new-member-year"
               value={values.academic_year}
