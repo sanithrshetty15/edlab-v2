@@ -3,8 +3,10 @@ package api
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -678,6 +680,247 @@ func (s *Server) forceMemberPasswordReset(c *gin.Context) {
 	})
 }
 
+func (s *Server) memberAttendanceSummary(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	user := currentUser(c)
+	if user == nil || user.Role != "admin" {
+		fail(c, http.StatusForbidden, "Administrator access required")
+		return
+	}
+	var member models.Member
+	if err := s.DB.WithContext(c.Request.Context()).First(&member, id).Error; err != nil {
+		fail(c, http.StatusNotFound, "Member not found")
+		return
+	}
+	rangeParam := c.DefaultQuery("range", "30d")
+	now := time.Now()
+	dateFrom, dateTo := parseRange(rangeParam, now)
+
+	// Count excluded invalid sessions (exit before entry)
+	var excludedInvalid int64
+	s.DB.Model(&models.AttendanceLog{}).
+		Where("member_id = ? AND exit_time IS NOT NULL AND exit_time < entry_time", member.ID).
+		Count(&excludedInvalid)
+
+	// Get total visits (all closed sessions + open sessions)
+	var totalClosedSessions int64
+	s.DB.Model(&models.AttendanceLog{}).
+		Where("member_id = ? AND exit_time IS NOT NULL", member.ID).
+		Count(&totalClosedSessions)
+	var openSessions int64
+	s.DB.Model(&models.AttendanceLog{}).
+		Where("member_id = ? AND exit_time IS NULL", member.ID).
+		Count(&openSessions)
+	var allTimeVisits int64 = totalClosedSessions + openSessions
+
+	// Get all closed sessions with duration
+	type closedSession struct {
+		EntryTime  time.Time
+		ExitTime   time.Time
+		EntryDate  time.Time
+		Source     string
+	}
+	var closedSessions []closedSession
+	s.DB.WithContext(c.Request.Context()).
+		Raw(`SELECT entry_time, exit_time, entry_date, source FROM attendance_logs WHERE member_id = ? AND exit_time IS NOT NULL ORDER BY entry_time DESC`, member.ID).
+		Scan(&closedSessions)
+
+	// Calculate durations for closed sessions
+	type sessionDuration struct {
+		DurationSeconds int64
+		EntryTime      time.Time
+		ExitTime       time.Time
+	}
+	var durations []sessionDuration
+	for _, s := range closedSessions {
+		duration := int64(s.ExitTime.Sub(s.EntryTime).Seconds())
+		if duration > 0 {
+			durations = append(durations, sessionDuration{
+				DurationSeconds: duration,
+				EntryTime:       s.EntryTime,
+				ExitTime:        s.ExitTime,
+			})
+		}
+	}
+
+	// Calculate totals
+	var totalSeconds int64
+	var longestSessionSeconds int64
+	for _, d := range durations {
+		totalSeconds += d.DurationSeconds
+		if d.DurationSeconds > longestSessionSeconds {
+			longestSessionSeconds = d.DurationSeconds
+		}
+	}
+
+	// Calculate range total (within the date range)
+	var rangeTotalSeconds int64
+	var rangeDurations []sessionDuration
+	if !dateFrom.IsZero() && !dateTo.IsZero() {
+		s.DB.WithContext(c.Request.Context()).
+			Raw(`SELECT entry_time, exit_time FROM attendance_logs WHERE member_id = ? AND exit_time IS NOT NULL AND entry_date BETWEEN ? AND ? ORDER BY entry_time DESC`, member.ID, dateFrom, dateTo).
+			Scan(&rangeDurations)
+		for _, d := range rangeDurations {
+			duration := int64(d.ExitTime.Sub(d.EntryTime).Seconds())
+			if duration > 0 {
+				rangeTotalSeconds += duration
+				if duration > longestSessionSeconds {
+					longestSessionSeconds = duration
+				}
+			}
+		}
+	}
+
+	// Calculate average session seconds
+	var averageSessionSeconds float64
+	if len(durations) > 0 {
+		averageSessionSeconds = float64(totalSeconds) / float64(len(durations))
+	}
+
+	// Get range average
+	var rangeAverageSessionSeconds float64
+	if len(rangeDurations) > 0 {
+		rangeAverageSessionSeconds = float64(rangeTotalSeconds) / float64(len(rangeDurations))
+	}
+
+	// Get first visit and last seen
+	var firstVisitAt *time.Time
+	if len(durations) > 0 {
+		firstVisitAt = &durations[0].EntryTime
+	}
+
+	var lastSeenAt *time.Time
+	if len(durations) > 0 {
+		lastSeenAt = &durations[len(durations)-1].ExitTime
+	} else if openSessions > 0 {
+		// Get the most recent open session's start time
+		var latestOpen *time.Time
+		s.DB.WithContext(c.Request.Context()).
+			Raw(`SELECT entry_time FROM attendance_logs WHERE member_id = ? AND exit_time IS NULL ORDER BY entry_time DESC LIMIT 1`, member.ID).
+			Scan(&latestOpen)
+		if latestOpen != nil {
+			lastSeenAt = latestOpen
+		}
+	}
+
+	// Get current session (open session)
+	var currentSession *gin.H
+	if openSessions > 0 {
+		var latestEntry *time.Time
+		s.DB.WithContext(c.Request.Context()).
+			Raw(`SELECT entry_time FROM attendance_logs WHERE member_id = ? AND exit_time IS NULL ORDER BY entry_time DESC LIMIT 1`, member.ID).
+			Scan(&latestEntry)
+		if latestEntry != nil {
+			currentSession = &gin.H{
+				"started_at": *latestEntry,
+			}
+		}
+	}
+
+	// Get days in range for chart
+	type dayStats struct {
+		Date          time.Time
+		Seconds       int64
+		Sessions      int64
+	}
+	var days []dayStats
+	if !dateFrom.IsZero() && !dateTo.IsZero() {
+		s.DB.WithContext(c.Request.Context()).
+			Raw(`SELECT entry_date, COUNT(*) as sessions, SUM(CASE WHEN exit_time IS NOT NULL THEN EXTRACT(EPOCH FROM (exit_time - entry_time)) ELSE 0 END) as seconds FROM attendance_logs WHERE member_id = ? AND entry_date BETWEEN ? AND ? GROUP BY entry_date ORDER BY entry_date`, member.ID, dateFrom, dateTo).
+			Scan(&days)
+		// Ensure all days in range are included
+		currentDate := dateFrom
+		for currentDate.Before(dateTo) || currentDate.Equal(dateTo) {
+			found := false
+			for _, d := range days {
+				if d.Date.Equal(currentDate) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				days = append(days, dayStats{
+					Date:  currentDate,
+					Seconds: 0,
+					Sessions: 0,
+				})
+			}
+			currentDate = currentDate.AddDate(0, 0, 1)
+		}
+		// Sort by date
+		sort.Slice(days, func(i, j int) bool { return days[i].Date.Before(days[j].Date) })
+	}
+
+	// Get recent sessions (last 10)
+	type recentSession struct {
+		EntryTime  time.Time
+		ExitTime   *time.Time
+		EntryDate  time.Time
+		Source     string
+	}
+	var recentSessionsRaw []recentSession
+	s.DB.WithContext(c.Request.Context()).
+		Raw(`SELECT entry_time, exit_time, entry_date, source FROM attendance_logs WHERE member_id = ? ORDER BY entry_time DESC LIMIT 10`, member.ID).
+		Scan(&recentSessionsRaw)
+
+	recentSessions := make([]gin.H, 0, len(recentSessionsRaw))
+	for _, rs := range recentSessionsRaw {
+		duration := float64(0)
+		if rs.ExitTime != nil {
+			duration = rs.ExitTime.Sub(rs.EntryTime).Seconds()
+		}
+		sourceLabel := rs.Source
+		if sourceLabel == "" {
+			sourceLabel = "manual"
+		}
+		recentSessions = append(recentSessions, gin.H{
+			"entry_time":              formatTime(rs.EntryTime),
+			"exit_time":               nullIfTime(rs.ExitTime),
+			"duration_seconds":        int(duration),
+			"source":                  sourceLabel,
+		})
+	}
+
+	// Calculate range visits
+	var rangeVisits int64
+	if !dateFrom.IsZero() && !dateTo.IsZero() {
+		s.DB.Model(&models.AttendanceLog{}).
+			Where("member_id = ? AND exit_time IS NOT NULL AND entry_date BETWEEN ? AND ?", member.ID, dateFrom, dateTo).
+			Count(&rangeVisits)
+	} else {
+		rangeVisits = totalClosedSessions
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"attendance_summary": gin.H{
+			"totals_seconds": gin.H{
+				"today":          secondsToTimeString(secondsToday(s.DB, member.ID, now)),
+				"this_week":      secondsToTimeString(secondsThisWeek(s.DB, member.ID, now)),
+				"this_month":     secondsToTimeString(secondsThisMonth(s.DB, member.ID, now)),
+				"all_time":       secondsToTimeString(totalSeconds),
+				"range_total":    secondsToTimeString(rangeTotalSeconds),
+			},
+			"visits": gin.H{
+				"all_time":     allTimeVisits,
+				"range_visits": rangeVisits,
+			},
+			"average_session_seconds":     int(averageSessionSeconds),
+			"longest_session_seconds":     longestSessionSeconds,
+			"range_average_session_seconds": int(rangeAverageSessionSeconds),
+			"first_visit_at":              nullIfTime(firstVisitAt),
+			"last_seen_at":                nullIfTime(lastSeenAt),
+			"current_session":             currentSession,
+			"days":                      days,
+			"recent_sessions":           recentSessions,
+			"excluded_invalid_sessions": excludedInvalid,
+		},
+	})
+}
+
 func (s *Server) deactivateMember(c *gin.Context) {
 	id, ok := pathID(c, "id")
 	if !ok {
@@ -718,4 +961,97 @@ func (s *Server) deactivateMember(c *gin.Context) {
 		"email":    member.Email,
 	})
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Member account deactivated successfully"})
+}
+
+// parseRange parses a range query like "30d", "90d", "180d" into start/end dates
+func parseRange(rangeParam string, now time.Time) (from, to time.Time) {
+	switch rangeParam {
+	case "today":
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		return today, today.Add(24 * time.Hour)
+	case "this_week":
+		// Start of week (Monday) in the lab timezone
+		startOfWeek := now
+		for startOfWeek.Weekday() != time.Monday {
+			startOfWeek = startOfWeek.AddDate(0, 0, -1)
+		}
+		startOfWeek = time.Date(startOfWeek.Year(), startOfWeek.Month(), startOfWeek.Day(), 0, 0, 0, 0, startOfWeek.Location())
+		return startOfWeek, startOfWeek.AddDate(0, 0, 7)
+	case "this_month":
+		startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+		return startOfMonth, startOfMonth.AddDate(0, 1, 0)
+	case "all_time":
+		return time.Time{}, time.Time{}
+	default:
+		// Default to 30 days
+		threeDaysAgo := now.AddDate(0, 0, -30)
+		return threeDaysAgo, now
+	}
+}
+
+// secondsToday returns the total seconds of sessions today in the lab timezone
+func secondsToday(db *gorm.DB, memberID int64, now time.Time) int64 {
+	startOfDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, appLocation())
+	endOfDay := startOfDay.Add(24 * time.Hour)
+	var seconds int64
+	db.Raw(`SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (exit_time - entry_time))), 0) FROM attendance_logs WHERE member_id = ? AND exit_time IS NOT NULL AND entry_date >= ? AND entry_date < ?`, memberID, startOfDay, endOfDay).Scan(&seconds)
+	return seconds
+}
+
+// secondsThisWeek returns the total seconds of sessions this week in the lab timezone
+func secondsThisWeek(db *gorm.DB, memberID int64, now time.Time) int64 {
+	// Start of week (Monday) in the lab timezone
+	startOfWeek := now
+	for startOfWeek.Weekday() != time.Monday {
+		startOfWeek = startOfWeek.AddDate(0, 0, -1)
+	}
+	startOfWeek = time.Date(startOfWeek.Year(), startOfWeek.Month(), startOfWeek.Day(), 0, 0, 0, 0, startOfWeek.Location())
+	endOfWeek := startOfWeek.AddDate(0, 0, 7)
+	var seconds int64
+	db.Raw(`SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (exit_time - entry_time))), 0) FROM attendance_logs WHERE member_id = ? AND exit_time IS NOT NULL AND entry_date >= ? AND entry_date < ?`, memberID, startOfWeek, endOfWeek).Scan(&seconds)
+	return seconds
+}
+
+// secondsThisMonth returns the total seconds of sessions this month in the lab timezone
+func secondsThisMonth(db *gorm.DB, memberID int64, now time.Time) int64 {
+	startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	endOfMonth := startOfMonth.AddDate(0, 1, 0)
+	var seconds int64
+	db.Raw(`SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (exit_time - entry_time))), 0) FROM attendance_logs WHERE member_id = ? AND exit_time IS NOT NULL AND entry_date >= ? AND entry_date < ?`, memberID, startOfMonth, endOfMonth).Scan(&seconds)
+	return seconds
+}
+
+// secondsToTimeString formats seconds into a human-readable time string
+func secondsToTimeString(seconds int64) string {
+	hours := seconds / 3600
+	minutes := (seconds % 3600) / 60
+	remainingSeconds := seconds % 60
+	if hours > 0 {
+		return fmt.Sprintf("%d:%02d:%02d", hours, minutes, remainingSeconds)
+	}
+	if minutes > 0 {
+		return fmt.Sprintf("%d:%02d", minutes, remainingSeconds)
+	}
+	return fmt.Sprintf("%d seconds", remainingSeconds)
+}
+
+// formatTime formats a time.Time to an RFC3339 string
+func formatTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format(time.RFC3339)
+}
+
+// nullIfTime converts *time.Time to *string; returns nil if the input is nil
+func nullIfTime(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.Format(time.RFC3339)
+	return &s
+}
+
+func init() {
+	fmt.Println("members_management helpers initialized")
 }
