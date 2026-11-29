@@ -58,4 +58,5 @@ func (s *Server) registerMemberManagementRoutes(api *gin.RouterGroup) {
 	members.GET("/:id/registration-email", s.memberRegistrationEmailStatus)
 	members.POST("/:id/registration-email/retry", s.retryMemberRegistrationEmail)
 	members.DELETE("/:id", s.deactivateMember)
+	members.GET("/:id/attendance-summary", s.memberAttendanceSummary)
 }

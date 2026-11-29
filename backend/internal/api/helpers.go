@@ -6,8 +6,10 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+	_ "time/tzdata"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -115,7 +117,11 @@ func parseDate(value string) (time.Time, bool) {
 }
 
 func appLocation() *time.Location {
-	location, err := time.LoadLocation("Asia/Kolkata")
+	tz := os.Getenv("LAB_TIMEZONE")
+	if tz == "" {
+		tz = "Asia/Kolkata"
+	}
+	location, err := time.LoadLocation(tz)
 	if err != nil {
 		return time.Local
 	}
