@@ -20,6 +20,7 @@ const ROUTES = [
   "/app/dashboard",
   "/app/members",
   "/app/attendance",
+  "/app/door-access",
   "/app/devices",
   "/app/profile",
   "/app/settings",
@@ -58,6 +59,66 @@ const ATTENDANCE_SUMMARY = {
   LongestSessionSeconds: 3600,
   CurrentSession: null,
 };
+const DOOR_DEVICE = {
+  id: 3,
+  name: "Workshop Door",
+  device_uid: "door-main",
+  device_type: "door_access",
+  online: true,
+  last_seen_at: new Date().toISOString(),
+  readers: [
+    {
+      key: "door",
+      label: "Door reader",
+      connected: true,
+      available: true,
+      readiness: "ready",
+      last_seen_at: new Date().toISOString(),
+    },
+  ],
+};
+const DOOR_MEMBERS = [
+  {
+    id: 7,
+    name: "Ada Lovelace",
+    usn: "1AB21CS001",
+    year: 2,
+    email: "ada@edwins.test",
+    slot: 4,
+    is_active: true,
+    status: "enrolled",
+    enrollment: { status: "completed", fingerprint_slot: 4 },
+  },
+  {
+    id: 8,
+    name: "Grace Hopper",
+    usn: "1AB21CS002",
+    year: 3,
+    email: "grace@edwins.test",
+    slot: null,
+    is_active: true,
+    status: "pending_enrollment",
+    enrollment: null,
+  },
+];
+const DOOR_LOG = [
+  {
+    id: 31,
+    name_snapshot: "Ada Lovelace",
+    usn_snapshot: "1AB21CS001",
+    occurred_at: new Date().toISOString(),
+    date: new Date().toISOString().slice(0, 10),
+    time: "9:12 AM",
+  },
+  {
+    id: 32,
+    name_snapshot: "Grace Hopper",
+    usn_snapshot: "1AB21CS002",
+    occurred_at: new Date().toISOString(),
+    date: new Date().toISOString().slice(0, 10),
+    time: "9:18 AM",
+  },
+];
 
 const json = (route, status, body) =>
   route.fulfill({
@@ -72,7 +133,9 @@ const json = (route, status, body) =>
   });
 
 // Generic stub: every list endpoint gets an empty list, every detail gets a minimal object.
-async function installStub(page, { attendanceData = false } = {}) {
+async function installStub(page, { attendanceData = false, doorData = false, doorComplete = false } = {}) {
+  const doorMembers = DOOR_MEMBERS.map((member) => ({ ...member }));
+  const activeDoorSessions = new Set();
   await page.route("https://fonts.googleapis.com/**", (route) =>
     route.fulfill({ status: 200, contentType: "text/css", body: "/* stub fonts */" }),
   );
@@ -84,6 +147,99 @@ async function installStub(page, { attendanceData = false } = {}) {
     const url = new URL(request.url());
     const pathname = url.pathname;
     if (request.method() === "OPTIONS") return json(route, 204, {});
+    if (doorData && pathname.endsWith("/door-access/logs")) {
+      const query = (url.searchParams.get("q") || "").trim().toLowerCase();
+      const items = DOOR_LOG.filter(
+        (item) =>
+          !query ||
+          item.name_snapshot.toLowerCase().includes(query) ||
+          item.usn_snapshot.toLowerCase().includes(query),
+      );
+      return json(route, 200, {
+        success: true,
+        items,
+        total: items.length,
+        page: Number(url.searchParams.get("page") || 1),
+        page_size: Number(url.searchParams.get("page_size") || 50),
+      });
+    }
+    if (doorData) {
+      const enrollmentMatch = pathname.match(/\/door-access\/members\/(\d+)\/enrollment$/);
+      const cancelMatch = pathname.match(/\/door-access\/members\/(\d+)\/enrollment\/cancel$/);
+      if (cancelMatch) {
+        activeDoorSessions.delete(cancelMatch[1]);
+        return json(route, 200, { success: true });
+      }
+      if (enrollmentMatch) {
+        const id = enrollmentMatch[1];
+        if (request.method() === "POST") {
+          activeDoorSessions.add(id);
+          return json(route, 200, {
+            success: true,
+            enrollment: {
+              status: "waiting_for_finger",
+              session_uid: `door-session-${id}`,
+              member_id: Number(id),
+              is_active: true,
+              fingerprint_slot: 9,
+            },
+          });
+        }
+        if (activeDoorSessions.has(id)) {
+          return json(route, 200, {
+            success: true,
+            enrollment: {
+              status: doorComplete ? "completed" : "waiting_for_finger",
+              session_uid: `door-session-${id}`,
+              member_id: Number(id),
+              is_active: doorComplete ? false : true,
+              fingerprint_slot: 9,
+            },
+          });
+        }
+        return json(route, 200, { success: true, status: "none" });
+      }
+      const memberMatch = pathname.match(/\/door-access\/members\/(\d+)$/);
+      if (memberMatch) {
+        const id = Number(memberMatch[1]);
+        const index = doorMembers.findIndex((member) => member.id === id);
+        if (request.method() === "PATCH") {
+          const payload = request.postDataJSON();
+          const updated = {
+            ...doorMembers[index],
+            ...payload,
+            updated_at: new Date().toISOString(),
+          };
+          doorMembers[index] = updated;
+          return json(route, 200, { success: true, member: updated });
+        }
+        if (request.method() === "DELETE") {
+          if (index >= 0) doorMembers.splice(index, 1);
+          return json(route, 200, { success: true });
+        }
+      }
+      if (pathname.endsWith("/door-access/members")) {
+        if (request.method() === "POST") {
+          const payload = request.postDataJSON();
+          const created = {
+            id: 21,
+            slot: null,
+            is_active: true,
+            status: "pending_enrollment",
+            enrollment: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            ...payload,
+          };
+          doorMembers.unshift(created);
+          return json(route, 200, { success: true, member: created });
+        }
+        return json(route, 200, { success: true, members: doorMembers });
+      }
+    }
+    if (doorData && pathname.endsWith("/devices")) {
+      return json(route, 200, { success: true, devices: [DOOR_DEVICE] });
+    }
     if (attendanceData && pathname.endsWith("/attendance-summary")) {
       const range = url.searchParams.get("range") || "30d";
       return json(route, 200, {
@@ -187,6 +343,84 @@ try {
     if (!ok) failures += 1;
     console.log(
       `${ok ? "PASS" : "FAIL"} /app/attendance member drawer range switch${errors.length ? "\n  " + errors.join("\n  ") : ""}`,
+    );
+    await context.close();
+  }
+
+  console.log("\nDoor access smoke…");
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, serviceWorkers: "block" });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(`console: ${m.text()}`);
+    });
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e}`));
+    await installStub(page, { doorData: true });
+    await page.addInitScript(() => sessionStorage.setItem("edwinslab.session.token", "stub-token"));
+    await page.goto(`${BASE}/app/door-access`, { waitUntil: "load" });
+    await page.getByRole("heading", { name: "Door Access" }).waitFor();
+    await page.getByRole("row", { name: new RegExp(DOOR_MEMBERS[0].name) }).waitFor();
+    await page.getByRole("button", { name: `Edit ${DOOR_MEMBERS[0].name}` }).click();
+    await page.getByLabel("Full name").fill("Ada King");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("row", { name: /Ada King/ }).waitFor();
+    await page.getByRole("button", { name: "Delete Ada King" }).click();
+    await page.getByRole("heading", { name: "Delete door member?" }).waitFor();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("row", { name: /Ada King/ }).waitFor();
+    await page.getByRole("button", { name: "Add door member" }).click();
+    await page.getByLabel("Full name").fill("Test Door Member");
+    await page.getByLabel("USN").fill("1AB21CS099");
+    await page.getByRole("button", { name: "Save and continue" }).click();
+    await page
+      .getByRole("heading", { name: "Place a finger on the door reader" })
+      .waitFor({ timeout: 15000 });
+    await page.getByRole("button", { name: "Close and keep member" }).click();
+    await page.getByRole("heading", { name: "Stop fingerprint enrollment?" }).waitFor();
+    await page
+      .getByRole("dialog", { name: "Stop fingerprint enrollment?" })
+      .getByRole("button", { name: "Close and keep member" })
+      .click();
+    await page.getByRole("row", { name: /Test Door Member/ }).waitFor();
+    await page.getByRole("tab", { name: "Access log" }).click();
+    await page.getByText(DOOR_LOG[1].name_snapshot).waitFor();
+    const url = new URL(page.url());
+    const ok = errors.length === 0 && url.searchParams.get("tab") === "log";
+    if (!ok) failures += 1;
+    console.log(
+      `${ok ? "PASS" : "FAIL"} /app/door-access add member and access log (final path ${url.pathname}${url.search})${errors.length ? "\n  " + errors.join("\n  ") : ""}`,
+    );
+    await context.close();
+  }
+
+  console.log("\nDoor enrollment success smoke…");
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, serviceWorkers: "block" });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(`console: ${m.text()}`);
+    });
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e}`));
+    await installStub(page, { doorData: true, doorComplete: true });
+    await page.addInitScript(() => sessionStorage.setItem("edwinslab.session.token", "stub-token"));
+    await page.goto(`${BASE}/app/door-access`, { waitUntil: "load" });
+    await page.getByRole("button", { name: "Add door member" }).click();
+    await page.getByLabel("Full name").fill("Success Door Member");
+    await page.getByLabel("USN").fill("1AB21CS098");
+    await page.getByRole("button", { name: "Save and continue" }).click();
+    await page
+      .getByRole("heading", { name: "Success Door Member is enrolled for door access" })
+      .waitFor({ timeout: 15000 });
+    await page.getByRole("button", { name: "Done" }).click();
+    const memberRow = page.getByRole("row", { name: /Success Door Member/ });
+    await memberRow.waitFor();
+    await memberRow.getByText("Enrolled", { exact: true }).waitFor();
+    const ok = errors.length === 0;
+    if (!ok) failures += 1;
+    console.log(
+      `${ok ? "PASS" : "FAIL"} /app/door-access fingerprint success flow${errors.length ? "\n  " + errors.join("\n  ") : ""}`,
     );
     await context.close();
   }
