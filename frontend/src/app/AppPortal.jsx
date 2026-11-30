@@ -20,6 +20,7 @@ import MemberResourcesPage from "../pages/app/MemberResourcesPage";
 import SettingsPage from "../pages/app/SettingsPage";
 import MembersPage from "../pages/app/admin/MembersPage";
 import AttendancePage from "../pages/app/admin/AttendancePage";
+import DoorAccessPage from "../pages/app/admin/DoorAccessPage";
 import TasksPage from "../pages/app/admin/TasksPage";
 import InventoryPage from "../pages/app/admin/InventoryPage";
 import BorrowingPage from "../pages/app/admin/BorrowingPage";
@@ -31,6 +32,7 @@ import { navigate, usePathname } from "../utils/router";
 const ADMIN_ROUTES = new Set([
   "/app/members",
   "/app/attendance",
+  "/app/door-access",
   "/app/tasks",
   "/app/inventory",
   "/app/borrowing",
@@ -79,6 +81,8 @@ function routeContent(pathname, isAdmin, navigate) {
       return <SettingsPage />;
     case "/app/members":
       return isAdmin ? <MembersPage /> : <AccessDenied />;
+    case "/app/door-access":
+      return isAdmin ? <DoorAccessPage /> : <AccessDenied />;
     case "/app/attendance":
       return isAdmin ? <AttendancePage /> : <AccessDenied />;
     case "/app/live-attendance":

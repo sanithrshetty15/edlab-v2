@@ -223,6 +223,16 @@ export function LockIcon(props) {
   );
 }
 
+export function DoorIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21" />
+      <path d="M3 21h18" />
+      <path d="M15 12h.01" />
+    </Icon>
+  );
+}
+
 export function GoogleIcon({ className = "h-5 w-5", ...props }) {
   return (
     <svg

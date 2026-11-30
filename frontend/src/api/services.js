@@ -191,6 +191,25 @@ export const analyticsApi = {
   contact: () => api.get(`${BASE}/analytics/contact`),
 };
 
+export const doorAccessApi = {
+  listMembers: (params, options) =>
+    api.get(`${BASE}/door-access/members`, { query: params, ...options }),
+  createMember: (payload, options) =>
+    api.post(`${BASE}/door-access/members`, payload, options),
+  updateMember: (id, payload, options) =>
+    api.patch(`${BASE}/door-access/members/${id}`, payload, options),
+  deleteMember: (id, options) =>
+    api.delete(`${BASE}/door-access/members/${id}`, options),
+  getEnrollmentStatus: (id, options) =>
+    api.get(`${BASE}/door-access/members/${id}/enrollment`, options),
+  startEnrollment: (id, payload, options) =>
+    api.post(`${BASE}/door-access/members/${id}/enrollment`, payload, options),
+  cancelEnrollment: (id, options) =>
+    api.post(`${BASE}/door-access/members/${id}/enrollment/cancel`, {}, options),
+  listLogs: (params, options) =>
+    api.get(`${BASE}/door-access/logs`, { query: params, ...options }),
+};
+
 export const notificationsApi = {
   list: (params) => api.get(`${BASE}/notifications`, { query: params }),
   unreadCount: () => api.get(`${BASE}/notifications/unread-count`),
