@@ -20,7 +20,6 @@ import MemberResourcesPage from "../pages/app/MemberResourcesPage";
 import SettingsPage from "../pages/app/SettingsPage";
 import MembersPage from "../pages/app/admin/MembersPage";
 import AttendancePage from "../pages/app/admin/AttendancePage";
-import LiveAttendancePage from "../pages/app/admin/LiveAttendancePage";
 import TasksPage from "../pages/app/admin/TasksPage";
 import InventoryPage from "../pages/app/admin/InventoryPage";
 import BorrowingPage from "../pages/app/admin/BorrowingPage";

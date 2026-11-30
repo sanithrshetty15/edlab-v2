@@ -1,6 +1,6 @@
 import { api } from "./client";
 
-const BASE = "/api/v1";
+export const BASE = "/api/v1";
 
 export const authApi = {
   memberLogin: ({ loginType, loginId, password }) =>
@@ -95,15 +95,17 @@ export const attendanceTerminalsApi = {
 };
 
 export const attendanceApi = {
-  list: (params) => api.get(`${BASE}/attendance`, { query: params }),
+  list: (params, options) => api.get(`${BASE}/attendance`, { query: params, ...options }),
   get: (id) => api.get(`${BASE}/attendance/${id}`),
   today: () => api.get(`${BASE}/attendance/today`),
   summary: (params) => api.get(`${BASE}/attendance/summary`, { query: params }),
   dailySummary: (params) => api.get(`${BASE}/attendance/daily-summary`, { query: params }),
   occupancy: () => api.get(`${BASE}/attendance/occupancy`),
-  analytics: (params) => api.get(`${BASE}/attendance/analytics`, { query: params }),
+  analytics: (params, options) =>
+    api.get(`${BASE}/attendance/analytics`, { query: params, ...options }),
   create: (payload) => api.post(`${BASE}/attendance`, payload),
   recordLogout: (id) => api.patch(`${BASE}/attendance/${id}/logout`, {}),
+  memberSummary: (id, range) => api.get(`${BASE}/members-management/${id}/attendance-summary?range=${range}`),
 };
 
 export const announcementsApi = {

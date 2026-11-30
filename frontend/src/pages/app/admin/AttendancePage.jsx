@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { attendanceApi, membersManagementApi, attendanceTerminalsApi } from "../../../api/services";
+import { useCallback, useMemo, useState } from "react";
+import {
+  attendanceApi,
+  attendanceTerminalsApi,
+  membersManagementApi,
+} from "../../../api/services";
 import { useApiResource } from "../../../hooks/useApiResource";
+import { useSilentPoll } from "../../../hooks/useSilentPoll";
 import { ConfirmDialog, Modal } from "../../../components/app/Modal";
+import MemberAttendanceDrawer from "../../../components/member/MemberAttendanceDrawer";
 import {
   Alert,
   AppButton,
@@ -15,7 +21,6 @@ import {
   PageHeader,
   Pagination,
   Panel,
-  SegmentedControl,
   Select,
   StatusBadge,
   StatCard,
@@ -275,26 +280,7 @@ function MemberDetailPanel({ member, onClose }) {
           </div>
 
           <div className="lab-member-detail__section">
-            <h3>Today's attendance</h3>
-            <p>
-              <strong>Entry:</strong> {"—"}
-            </p>
-            <p>
-              <strong>Exit:</strong> {"—"}
-            </p>
-          </div>
-
-          <div className="lab-member-detail__section">
-            <h3>Completed hours</h3>
-            <p>Today: {"—"} hours</p>
-            <p>This week: {"—"} hours</p>
-            <p>This month: {"—"} hours</p>
-            <p>All time: {"—"} hours</p>
-          </div>
-
-          <div className="lab-member-detail__section">
-            <h3>Recent sessions</h3>
-            <p>Most recent: {"No sessions recorded"}</p>
+            <MemberAttendanceDrawer memberId={member.id} />
           </div>
         </div>
       ) : null}
@@ -334,24 +320,18 @@ export default function AttendancePage() {
     [filters],
   );
 
-  const liveQuery = useMemo(
-    () => ({
-      limit: 50,
-      after_id: filters.liveAfterId || undefined,
-    }),
-    [filters.liveAfterId],
+  const liveQuery = useMemo(() => ({ limit: 50 }), []);
+  const analyticsQuery = useMemo(
+    () => ({ date_from: daysAgoIso(29), date_to: toIsoDate(new Date()) }),
+    [],
   );
 
   const recordsResource = useApiResource(
     () => attendanceApi.list(recordsQuery),
     `attendance-records-${JSON.stringify(recordsQuery)}`,
   );
-  const liveResource = useApiResource(
-    () => attendanceTerminalsApi.live(liveQuery),
-    `attendance-live-${JSON.stringify(liveQuery)}`,
-  );
   const analyticsResource = useApiResource(
-    () => attendanceApi.analytics({ date_from: daysAgoIso(29), date_to: toIsoDate(new Date()) }),
+    () => attendanceApi.analytics(analyticsQuery),
     "attendance-analytics",
   );
   const membersResource = useApiResource(
@@ -359,14 +339,55 @@ export default function AttendancePage() {
     "attendance-member-options",
   );
 
+  // Silent polling. Each poll replaces data in place; nothing here sets a loading flag.
+  const [liveEvents, setLiveEvents] = useState([]);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refreshAll = useCallback(() => setRefreshKey((current) => current + 1), []);
+
+  const liveFeed = useSilentPoll(
+    (signal) => attendanceTerminalsApi.live(liveQuery, { signal }),
+    {
+      enabled: tab === "live",
+      intervalMs: 3000,
+      deps: [liveQuery, refreshKey],
+      onData: (result) => {
+        const incoming = Array.isArray(result?.events)
+          ? [...result.events].reverse()
+          : [];
+        setLiveEvents(incoming);
+      },
+    },
+  );
+
+  const recordsPoll = useSilentPoll(
+    (signal) => attendanceApi.list(recordsQuery, { signal }),
+    {
+      enabled: tab === "records",
+      intervalMs: 4000,
+      deps: [recordsQuery, refreshKey],
+      onData: (result) => recordsResource.setData(() => result),
+    },
+  );
+  /* eslint-disable no-unused-vars */
+  const statsPoll = useSilentPoll(
+    (signal) => attendanceApi.analytics(analyticsQuery, { signal }),
+    {
+      enabled: true,
+      intervalMs: 5000,
+      deps: [analyticsQuery, refreshKey],
+      onData: (result) => analyticsResource.setData(() => result),
+    },
+  );
+
+  /* eslint-disable no-unused-vars */
   const records = recordsResource.data?.attendance ?? [];
-  const liveEvents = liveResource.data?.events ?? [];
-  const liveAfterId = liveResource.latest_id ?? 0;
   const analytics = analyticsResource.data?.analytics;
   const members = membersResource.data?.members ?? [];
+  const activePoll = tab === "live" ? liveFeed : recordsPoll;
+/* eslint-enable no-unused-vars */
 
-  const [statusBusy, setStatusBusy] = useState(null);
   const [detailMember, setDetailMember] = useState(null);
+  const { status: liveStatus, error: liveError } = liveFeed;
 
   const handleTabChange = useCallback(
     (newTab) => {
@@ -386,55 +407,13 @@ export default function AttendancePage() {
       await attendanceApi.recordLogout(logoutTarget.id);
       setNotice("Logout recorded.");
       setLogoutTarget(null);
-      recordsResource.reload();
-      liveResource.reload();
-      analyticsResource.reload();
+      refreshAll();
     } catch (error) {
       setActionError(error);
     } finally {
       setLogoutBusy(false);
     }
   };
-
-  useEffect(() => {
-    if (tab !== "live") return undefined;
-    let stopped = false;
-    let timer = null;
-    let controller = null;
-
-    const poll = async () => {
-      controller = new AbortController();
-      try {
-        const result = await attendanceTerminalsApi.live(liveQuery, { signal: controller.signal });
-        if (stopped) return;
-        const incoming = [...(result.events || [])].reverse();
-        setLiveEventsLocal(incoming);
-        if (result.latest_id) liveAfterIdRef.current = result.latest_id;
-        setLiveError(null);
-      } catch (pollError) {
-        if (stopped || pollError?.code === "aborted") return;
-        setLiveError(pollError);
-      } finally {
-        if (!stopped) {
-          setLiveLoading(false);
-          timer = window.setTimeout(poll, 3000);
-        }
-      }
-    };
-
-    poll();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      controller?.abort();
-    };
-  }, [tab, liveQuery]);
-
-  const liveAfterIdRef = useRef(liveAfterId);
-
-  const [liveEventsLocal, setLiveEventsLocal] = useState([]);
-  const [liveError, setLiveError] = useState(null);
-  const [liveLoading, setLiveLoading] = useState(true);
 
   const openMemberDetail = useCallback((member) => {
     setDetailMember(member);
@@ -668,13 +647,12 @@ export default function AttendancePage() {
             )}</>
           ) : tab === "live" ? (
             <Panel title="Live feed" subtitle="Fingerprint scans appear here as the attendance terminal submits them.">
-              {liveLoading ? (
+              {liveStatus !== "live" ? (
                 <LoadingState label="Waiting for attendance events" rows={5} />
               ) : liveError && !liveEvents.length ? (
                 <ErrorState
                   error={liveError}
                   title="The live feed is unavailable"
-                  onRetry={() => liveResource.reload()}
                   compact
                 />
               ) : liveEvents.length ? (
@@ -716,7 +694,6 @@ export default function AttendancePage() {
           onSaved={(result) => {
             setNotice(result.message || "Attendance recorded.");
             recordsResource.reload();
-            liveResource.reload();
             analyticsResource.reload();
           }}
         />
