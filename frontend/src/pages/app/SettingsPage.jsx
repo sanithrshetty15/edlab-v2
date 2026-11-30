@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { authApi } from "../../api/services";
 import { useAuth } from "../../auth/context";
 import { AppLink } from "../../components/app/Link";
 import PasswordForm from "../../components/app/PasswordForm";
@@ -22,16 +23,57 @@ import {
 import { navigate } from "../../utils/router";
 import { titleCase } from "../../utils/format";
 
+function readGmailCallback() {
+  const params = new URLSearchParams(window.location.search);
+  return {
+    connected: params.get("gmail") === "connected",
+    error: params.get("gmail_error") || "",
+  };
+}
+
 export default function SettingsPage() {
   const auth = useAuth();
   const [notice, setNotice] = useState(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [gmailCallback] = useState(readGmailCallback);
+  const [gmailError, setGmailError] = useState(null);
+  const [connectingGmail, setConnectingGmail] = useState(false);
   const displayName =
     auth.user?.admin?.name ||
     auth.user?.member?.name ||
     auth.user?.name ||
     auth.user?.email ||
     "—";
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("gmail") && !params.has("gmail_error")) return;
+    params.delete("gmail");
+    params.delete("gmail_error");
+    const search = params.toString();
+    const cleanUrl = new URL(window.location.href);
+    window.history.replaceState(
+      {},
+      "",
+      `${cleanUrl.pathname}${search ? `?${search}` : ""}${cleanUrl.hash}`,
+    );
+  }, []);
+
+  const handleConnectGmail = async () => {
+    if (connectingGmail) return;
+    setConnectingGmail(true);
+    setGmailError(null);
+    try {
+      const result = await authApi.startGmailOAuth();
+      if (!result?.authorization_url) {
+        throw new Error("The server did not return a Gmail authorization URL.");
+      }
+      window.location.href = result.authorization_url;
+    } catch (error) {
+      setGmailError(error);
+      setConnectingGmail(false);
+    }
+  };
 
   const handleLogout = async () => {
     setSigningOut(true);
@@ -85,6 +127,37 @@ export default function SettingsPage() {
             </AppLink>
           </div>
         </Panel>
+
+        {auth.isAdmin && (
+          <Panel
+            title="Gmail integration"
+            subtitle="Authorize the lab Gmail account used for account and registration email."
+          >
+            {gmailCallback.connected && (
+              <Alert tone="success" title="Gmail connected">
+                The lab Gmail account is connected.
+              </Alert>
+            )}
+            {gmailCallback.error && (
+              <Alert tone="danger" title="Gmail connection failed">
+                Gmail connection failed: {gmailCallback.error}
+              </Alert>
+            )}
+            {gmailError && (
+              <Alert tone="danger" title="Gmail connection failed">
+                {gmailError.message}
+              </Alert>
+            )}
+            <p className="lab-muted">
+              Connect the shared lab Gmail account so administrative email can be sent from the
+              console.
+            </p>
+            <AppButton variant="primary" onClick={handleConnectGmail} loading={connectingGmail}>
+              <MailIcon className="h-4 w-4" />
+              Connect Gmail
+            </AppButton>
+          </Panel>
+        )}
 
         <Panel title="Security" subtitle="Choose a strong password unique to Edwins Lab.">
           <div className="lab-settings-security">

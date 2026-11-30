@@ -15,6 +15,7 @@ export const authApi = {
     api.post(`${BASE}/auth/admin-verify-otp`, { otp: otpCode, email }, { auth: false }),
   exchangeGoogleLogin: ({ code }) =>
     api.post(`${BASE}/oauth/google/exchange`, { code }, { auth: false }),
+  startGmailOAuth: () => api.post(`${BASE}/oauth/gmail/start`, {}),
   logout: () => api.delete(`${BASE}/auth/logout`),
   me: () => api.get(`${BASE}/auth/me`),
   changePassword: ({ currentPassword, newPassword, passwordConfirmation }) =>
