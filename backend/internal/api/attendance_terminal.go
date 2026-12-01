@@ -21,6 +21,9 @@ const (
 	attendanceDeviceType = "attendance_terminal"
 	attendanceReaderKey  = "attendance"
 
+	doorDeviceType     = "door_access"
+	doorReaderKey      = "door"
+
 	attendanceScanEventType = "attendance_scan"
 
 	attendanceOutcomeEntry          = "entry"
@@ -114,6 +117,19 @@ func attendanceTerminalFromContext(c *gin.Context) (*models.DeviceRegistration, 
 	}
 	if device.DeviceType != attendanceDeviceType {
 		fail(c, http.StatusForbidden, "This endpoint requires an attendance terminal")
+		return nil, false
+	}
+	return device, true
+}
+
+func doorTerminalFromContext(c *gin.Context) (*models.DeviceRegistration, bool) {
+	device := currentDevice(c)
+	if device == nil {
+		fail(c, http.StatusUnauthorized, "Invalid or inactive device")
+		return nil, false
+	}
+	if device.DeviceType != doorDeviceType {
+		fail(c, http.StatusForbidden, "this endpoint requires a door access terminal")
 		return nil, false
 	}
 	return device, true

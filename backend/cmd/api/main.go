@@ -51,6 +51,9 @@ func main() {
 		logger.Error("failed to provision required administrators", "error", err)
 		os.Exit(1)
 	}
+	if err := bootstrap.EnsureDoorAccessDevice(ctx, dbHandler.DB, logger); err != nil {
+		logger.Warn("door access device conversion failed", "error", err)
+	}
 	if err := bootstrap.SeedDefaults(ctx, dbHandler.DB, logger); err != nil {
 		logger.Error("failed to seed platform defaults", "error", err)
 		os.Exit(1)
