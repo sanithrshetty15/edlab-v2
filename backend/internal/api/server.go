@@ -71,6 +71,7 @@ func (s *Server) Router() *gin.Engine {
 	s.registerMemberManagementRoutes(api)
 	s.registerAttendanceRoutes(api)
 	s.registerAttendanceTerminalRoutes(api)
+	s.registerDoorTerminalRoutes(api)
 	s.registerBiometricRoutes(api)
 	s.registerDoorAccessRoutes(api)
 	s.registerMessageRoutes(api)
