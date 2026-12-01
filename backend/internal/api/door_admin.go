@@ -525,7 +525,7 @@ func (s *Server) deleteDoorAccessMember(c *gin.Context) {
 		})
 		return
 	}
-	if member.Status == doorMemberStatusEnrolled || member.Status == doorMemberStatusEnrolling {
+	if member.Status == doorMemberStatusEnrolled || member.Status == doorMemberStatusEnrolling || member.Status == doorMemberStatusDeleting {
 		active, activeErr := s.latestDoorSession(ctx, member.ID)
 		if activeErr == nil && active.IsActive && active.Operation == doorSessionOperationDelete {
 			c.JSON(http.StatusOK, gin.H{
