@@ -40,6 +40,11 @@ function mapCreateError(error) {
   if (/year/i.test(all) && /between|invalid/i.test(all)) {
     fieldErrors.year = "Year must be between 1 and 4.";
   }
+  if (/existing fingerprint slot|slot .*between|slot .*linked/i.test(all)) {
+    fieldErrors.existing_slot = /linked/i.test(all)
+      ? "This fingerprint slot is already linked to another door member."
+      : "Existing fingerprint slot must be between 1 and 40.";
+  }
   if (Object.keys(fieldErrors).length) return { fieldErrors, banner: null };
   return { fieldErrors: null, banner: error };
 }
@@ -47,7 +52,13 @@ function mapCreateError(error) {
 export default function AddDoorMemberDialog({ onClose, onCreated }) {
   const baseId = useId();
   const [step, setStep] = useState(1);
-  const [values, setValues] = useState({ name: "", usn: "", year: "", email: "" });
+  const [values, setValues] = useState({
+    name: "",
+    usn: "",
+    year: "",
+    email: "",
+    existing_slot: "",
+  });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -78,6 +89,12 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
     if (values.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
       nextErrors.email = "Enter a valid email address.";
     }
+    if (values.existing_slot.trim()) {
+      const slot = Number(values.existing_slot.trim());
+      if (!/^\d+$/.test(values.existing_slot.trim()) || slot < 1 || slot > 40) {
+        nextErrors.existing_slot = "Existing fingerprint slot must be between 1 and 40.";
+      }
+    }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -90,18 +107,25 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
     savingRef.current = true;
     setSaving(true);
     setFormError(null);
+    const existingSlot = values.existing_slot.trim()
+      ? Number(values.existing_slot.trim())
+      : null;
     try {
       const result = await doorAccessApi.createMember({
         name: values.name.trim(),
         usn: values.usn.trim(),
         year: values.year ? Number(values.year) : null,
         email: values.email.trim() || null,
+        ...(existingSlot ? { existing_fingerprint_slot: existingSlot } : {}),
       });
       const created = extractMember(result);
       if (!created?.id) {
         throw new Error("The server did not return the new door member.");
       }
       setMember(created);
+      if (String(created.status || "").toLowerCase() === "enrolled") {
+        setSuccess({ fingerprint_slot: created.slot ?? existingSlot });
+      }
       setStep(2);
       onCreated?.(created);
     } catch (error) {
@@ -245,10 +269,31 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
                   aria-invalid={errors.email ? "true" : undefined}
                 />
               </Field>
+              <Field
+                label="Existing fingerprint slot"
+                htmlFor={`${baseId}-existing-slot`}
+                hint="Optional. 1-40. Link a fingerprint already saved on the reader."
+                error={errors.existing_slot}
+              >
+                <TextInput
+                  id={`${baseId}-existing-slot`}
+                  type="number"
+                  min="1"
+                  max="40"
+                  step="1"
+                  inputMode="numeric"
+                  value={values.existing_slot}
+                  onChange={update("existing_slot")}
+                  placeholder="e.g. 7"
+                  className={errors.existing_slot ? "lab-input--invalid" : ""}
+                  aria-invalid={errors.existing_slot ? "true" : undefined}
+                />
+              </Field>
             </div>
             <p className="lab-door-form__note">
-              The door member is created with status Waiting for fingerprint. You can close after
-              saving and enroll the fingerprint later.
+              Leave the existing slot empty to enroll a new fingerprint from slot 41. Fill it only
+              when the fingerprint is already saved on the reader; the member is then marked
+              enrolled immediately.
             </p>
           </form>
         )}
@@ -267,7 +312,11 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
             </div>
             <div className="lab-add-member__success-copy" role="status" aria-live="polite">
               <h3>{member?.name} is enrolled for door access</h3>
-              <p>The fingerprint was saved on the door reader and the member can now unlock the door.</p>
+              <p>
+                {member?.enrollment
+                  ? "The fingerprint was saved on the door reader and the member can now unlock the door."
+                  : "The member is linked to the existing fingerprint on the door reader and can now unlock the door."}
+              </p>
             </div>
             <div className="lab-door-success__summary">
               <div>

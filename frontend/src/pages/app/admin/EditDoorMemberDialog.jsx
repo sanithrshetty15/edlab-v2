@@ -38,8 +38,22 @@ function mapUpdateError(error) {
   if (/year/i.test(all) && /between|invalid/i.test(all)) {
     fieldErrors.year = "Year must be between 1 and 4.";
   }
+  if (/existing fingerprint slot|slot .*between|slot .*linked/i.test(all)) {
+    fieldErrors.existing_slot = /linked/i.test(all)
+      ? "This fingerprint slot is already linked to another door member."
+      : "Existing fingerprint slot must be between 1 and 40.";
+  }
   if (Object.keys(fieldErrors).length) return { fieldErrors, banner: null };
   return { fieldErrors: null, banner: error };
+}
+
+function initialExistingSlot(member) {
+  const slot = Number(member?.slot);
+  const status = String(member?.status || "").toLowerCase();
+  if (status === "enrolled" && Number.isInteger(slot) && slot >= 1 && slot <= 40) {
+    return String(slot);
+  }
+  return "";
 }
 
 export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
@@ -50,6 +64,7 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
     year: member.year ? String(member.year) : "",
     email: member.email || "",
     is_active: member.is_active !== false,
+    existing_slot: initialExistingSlot(member),
   });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
@@ -77,6 +92,12 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
     if (values.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
       nextErrors.email = "Enter a valid email address.";
     }
+    if (values.existing_slot.trim()) {
+      const slot = Number(values.existing_slot.trim());
+      if (!/^\d+$/.test(values.existing_slot.trim()) || slot < 1 || slot > 40) {
+        nextErrors.existing_slot = "Existing fingerprint slot must be between 1 and 40.";
+      }
+    }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -88,6 +109,9 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
     savingRef.current = true;
     setSaving(true);
     setFormError(null);
+    const existingSlot = values.existing_slot.trim()
+      ? Number(values.existing_slot.trim())
+      : null;
     try {
       const payload = {
         name: values.name.trim(),
@@ -95,6 +119,7 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
         year: values.year ? Number(values.year) : null,
         email: values.email.trim() || null,
         is_active: values.is_active,
+        ...(existingSlot ? { existing_fingerprint_slot: existingSlot } : {}),
       };
       const result = await doorAccessApi.updateMember(member.id, payload);
       const updated = extractMember(result) || { ...member, ...payload };
@@ -180,6 +205,26 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
               autoComplete="email"
             />
           </Field>
+          <Field
+            label="Existing fingerprint slot"
+            htmlFor={`${baseId}-existing-slot`}
+            hint="Optional. 1-40. Link a fingerprint already saved on the reader."
+            error={errors.existing_slot}
+          >
+            <TextInput
+              id={`${baseId}-existing-slot`}
+              type="number"
+              min="1"
+              max="40"
+              step="1"
+              inputMode="numeric"
+              value={values.existing_slot}
+              onChange={update("existing_slot")}
+              placeholder="Not linked"
+              className={errors.existing_slot ? "lab-input--invalid" : ""}
+              aria-invalid={errors.existing_slot ? "true" : undefined}
+            />
+          </Field>
         </div>
         <Checkbox
           label="Door access is active"
@@ -190,7 +235,8 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
         />
         <p className="lab-door-form__note">
           Inactive members cannot unlock the door. Their fingerprint remains enrolled and access can
-          be turned back on at any time.
+          be turned back on at any time. Fill the existing slot only to link a fingerprint that is
+          already saved on the reader; leave it empty to keep the current enrollment.
         </p>
       </form>
     </Modal>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -17,8 +18,12 @@ import (
 )
 
 const (
-	doorSlotMin = 1
-	doorSlotMax = 127
+	DoorFirstEnrollSlot = 41
+
+	doorSlotMin         = 1
+	doorSlotMax         = 127
+	doorExistingSlotMin = 1
+	doorExistingSlotMax = DoorFirstEnrollSlot - 1
 
 	doorSessionTTL        = 10 * time.Minute
 	doorMemberNameMax     = 60
@@ -44,25 +49,81 @@ var (
 	doorUSNPattern   = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 	doorEmailPattern = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
-	errDoorUSNDuplicate  = errors.New("USN is already registered for door access")
-	errDoorNoFreeSlot    = errors.New("no free fingerprint slot is available")
-	errDoorSessionActive = errors.New("another door enrollment session is already active for this member")
-	errDoorImportSkip    = errors.New("door import entry skipped")
+	errDoorUSNDuplicate      = errors.New("USN is already registered for door access")
+	errDoorNoFreeSlot        = errors.New("no free fingerprint slot is available")
+	errDoorSessionActive     = errors.New("another door enrollment session is already active for this member")
+	errDoorImportSkip        = errors.New("door import entry skipped")
+	errDoorExistingSlotTaken = errors.New("fingerprint slot is already linked to another door member")
+	errDoorExistingSlotBusy  = errors.New("door member is being deleted")
 )
 
 type doorMemberCreateInput struct {
-	Name  string `json:"name"`
-	USN   string `json:"usn"`
-	Year  *int   `json:"year"`
-	Email string `json:"email"`
+	Name                    string `json:"name"`
+	USN                     string `json:"usn"`
+	Year                    *int   `json:"year"`
+	Email                   string `json:"email"`
+	ExistingFingerprintSlot *int   `json:"existing_fingerprint_slot"`
+	ExistingSlot            *int   `json:"existing_slot"`
+	FingerprintSlot         *int   `json:"fingerprint_slot"`
+	Slot                    *int   `json:"slot"`
+}
+
+func (input doorMemberCreateInput) requestedExistingSlot() *int {
+	for _, slot := range []*int{
+		input.ExistingFingerprintSlot,
+		input.ExistingSlot,
+		input.FingerprintSlot,
+		input.Slot,
+	} {
+		if slot != nil {
+			return slot
+		}
+	}
+	return nil
 }
 
 type doorMemberPatchInput struct {
-	Name     *string         `json:"name"`
-	USN      *string         `json:"usn"`
-	Year     json.RawMessage `json:"year"`
-	Email    *string         `json:"email"`
-	IsActive *bool           `json:"is_active"`
+	Name                    *string         `json:"name"`
+	USN                     *string         `json:"usn"`
+	Year                    json.RawMessage `json:"year"`
+	Email                   *string         `json:"email"`
+	IsActive                *bool           `json:"is_active"`
+	ExistingFingerprintSlot *int            `json:"existing_fingerprint_slot"`
+	ExistingSlot            *int            `json:"existing_slot"`
+	FingerprintSlot         *int            `json:"fingerprint_slot"`
+	Slot                    *int            `json:"slot"`
+}
+
+func (input doorMemberPatchInput) requestedExistingSlot() *int {
+	for _, slot := range []*int{
+		input.ExistingFingerprintSlot,
+		input.ExistingSlot,
+		input.FingerprintSlot,
+		input.Slot,
+	} {
+		if slot != nil {
+			return slot
+		}
+	}
+	return nil
+}
+
+func validateDoorExistingSlot(slot *int) string {
+	if slot == nil {
+		return ""
+	}
+	if *slot < doorExistingSlotMin || *slot > doorExistingSlotMax {
+		return fmt.Sprintf("Existing fingerprint slot must be between %d and %d", doorExistingSlotMin, doorExistingSlotMax)
+	}
+	return ""
+}
+
+func isDoorSlotDuplicateKeyError(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "duplicate key") && strings.Contains(message, "slot")
 }
 
 func validateDoorMemberName(value string) (string, string) {
@@ -152,7 +213,7 @@ func nextDoorSlot(tx *gorm.DB, excludeMemberID int64) (int, error) {
 	for _, slot := range blockedSlots {
 		used[slot] = true
 	}
-	for slot := doorSlotMin; slot <= doorSlotMax; slot++ {
+	for slot := DoorFirstEnrollSlot; slot <= doorSlotMax; slot++ {
 		if !used[slot] {
 			return slot, nil
 		}
@@ -318,16 +379,25 @@ func (s *Server) createDoorAccessMember(c *gin.Context) {
 		failValidation(c, message, []string{message})
 		return
 	}
-	ctx := c.Request.Context()
-	device, err := s.activeDoorDevice(ctx)
-	if err != nil {
-		fail(c, http.StatusConflict, "No active door access terminal is available")
+	existingSlot := input.requestedExistingSlot()
+	if message := validateDoorExistingSlot(existingSlot); message != "" {
+		failValidation(c, message, []string{message})
 		return
+	}
+	ctx := c.Request.Context()
+	var device *models.DeviceRegistration
+	if existingSlot == nil {
+		activeDevice, err := s.activeDoorDevice(ctx)
+		if err != nil {
+			fail(c, http.StatusConflict, "No active door access terminal is available")
+			return
+		}
+		device = activeDevice
 	}
 	now := time.Now().UTC()
 	var member models.DoorMember
-	var session models.DoorEnrollmentSession
-	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var session *models.DoorEnrollmentSession
+	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var count int64
 		if err := tx.Model(&models.DoorMember{}).
 			Where("LOWER(usn) = ?", strings.ToLower(usn)).Count(&count).Error; err != nil {
@@ -335,6 +405,26 @@ func (s *Server) createDoorAccessMember(c *gin.Context) {
 		}
 		if count > 0 {
 			return errDoorUSNDuplicate
+		}
+		if existingSlot != nil {
+			var owner models.DoorMember
+			ownerErr := tx.Where("slot = ?", *existingSlot).First(&owner).Error
+			if ownerErr == nil {
+				return errDoorExistingSlotTaken
+			}
+			if !errors.Is(ownerErr, gorm.ErrRecordNotFound) {
+				return ownerErr
+			}
+			member = models.DoorMember{
+				Slot:     *existingSlot,
+				Name:     name,
+				USN:      usn,
+				Year:     input.Year,
+				Email:    email,
+				IsActive: true,
+				Status:   doorMemberStatusEnrolled,
+			}
+			return tx.Create(&member).Error
 		}
 		slot, err := nextDoorSlot(tx, 0)
 		if err != nil {
@@ -358,7 +448,7 @@ func (s *Server) createDoorAccessMember(c *gin.Context) {
 		}
 		readerKey := doorReaderKey
 		expiresAt := now.Add(doorSessionTTL)
-		session = models.DoorEnrollmentSession{
+		session = &models.DoorEnrollmentSession{
 			SessionUID:           sessionUID,
 			MemberID:             member.ID,
 			DeviceRegistrationID: device.ID,
@@ -369,10 +459,12 @@ func (s *Server) createDoorAccessMember(c *gin.Context) {
 			IsActive:             true,
 			ExpiresAt:            &expiresAt,
 		}
-		return tx.Create(&session).Error
+		return tx.Create(session).Error
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, errDoorExistingSlotTaken), existingSlot != nil && isDoorSlotDuplicateKeyError(err):
+			fail(c, http.StatusConflict, fmt.Sprintf("Fingerprint slot %d is already linked to another door member", *existingSlot))
 		case errors.Is(err, errDoorUSNDuplicate), isDoorDuplicateKeyError(err):
 			fail(c, http.StatusConflict, "USN is already registered for door access")
 		case errors.Is(err, errDoorNoFreeSlot):
@@ -383,16 +475,21 @@ func (s *Server) createDoorAccessMember(c *gin.Context) {
 		}
 		return
 	}
-	s.audit(c, "door_member_created", "DoorMember", &member.ID, gin.H{
-		"name":        member.Name,
-		"usn":         member.USN,
-		"slot":        member.Slot,
-		"device_id":   device.ID,
-		"session_uid": session.SessionUID,
-	})
+	auditFields := gin.H{
+		"name": member.Name,
+		"usn":  member.USN,
+		"slot": member.Slot,
+	}
+	if session != nil {
+		auditFields["device_id"] = device.ID
+		auditFields["session_uid"] = session.SessionUID
+	} else {
+		auditFields["existing_slot"] = true
+	}
+	s.audit(c, "door_member_created", "DoorMember", &member.ID, auditFields)
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
-		"member":  serializeDoorMember(&member, &session),
+		"member":  serializeDoorMember(&member, session),
 	})
 }
 
@@ -403,6 +500,11 @@ func (s *Server) updateDoorAccessMember(c *gin.Context) {
 	}
 	var input doorMemberPatchInput
 	if !bindJSON(c, &input) {
+		return
+	}
+	existingSlot := input.requestedExistingSlot()
+	if message := validateDoorExistingSlot(existingSlot); message != "" {
+		failValidation(c, message, []string{message})
 		return
 	}
 	updates := map[string]any{}
@@ -449,11 +551,20 @@ func (s *Server) updateDoorAccessMember(c *gin.Context) {
 			updates["year"] = year
 		}
 	}
+	if existingSlot != nil {
+		if member.Status == doorMemberStatusDeleting {
+			fail(c, http.StatusConflict, errDoorExistingSlotBusy.Error())
+			return
+		}
+		updates["slot"] = *existingSlot
+		updates["status"] = doorMemberStatusEnrolled
+	}
 	if len(updates) == 0 {
 		failValidation(c, "No fields to update", []string{"No fields to update"})
 		return
 	}
 	ctx := c.Request.Context()
+	now := time.Now().UTC()
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if rawUSN, exists := updates["usn"]; exists {
 			var count int64
@@ -466,10 +577,42 @@ func (s *Server) updateDoorAccessMember(c *gin.Context) {
 				return errDoorUSNDuplicate
 			}
 		}
+		if existingSlot != nil {
+			var owner models.DoorMember
+			ownerErr := tx.Where("slot = ? AND id <> ?", *existingSlot, member.ID).First(&owner).Error
+			if ownerErr == nil {
+				return errDoorExistingSlotTaken
+			}
+			if !errors.Is(ownerErr, gorm.ErrRecordNotFound) {
+				return ownerErr
+			}
+			var activeSessions []models.DoorEnrollmentSession
+			if err := tx.Where("member_id = ? AND is_active = true", member.ID).
+				Find(&activeSessions).Error; err != nil {
+				return err
+			}
+			for i := range activeSessions {
+				cleanupRequired := activeSessions[i].Operation == doorSessionOperationEnroll &&
+					activeSessions[i].StartedAt != nil
+				if err := tx.Model(&models.DoorEnrollmentSession{}).
+					Where("id = ? AND is_active = true", activeSessions[i].ID).
+					Updates(map[string]any{
+						"status":           doorSessionStatusCancelled,
+						"is_active":        false,
+						"completed_at":     now,
+						"cleanup_required": cleanupRequired,
+						"updated_at":       now,
+					}).Error; err != nil {
+					return err
+				}
+			}
+		}
 		return tx.Model(&models.DoorMember{}).Where("id = ?", member.ID).Updates(updates).Error
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, errDoorExistingSlotTaken), existingSlot != nil && isDoorSlotDuplicateKeyError(err):
+			fail(c, http.StatusConflict, fmt.Sprintf("Fingerprint slot %d is already linked to another door member", *existingSlot))
 		case errors.Is(err, errDoorUSNDuplicate), isDoorDuplicateKeyError(err):
 			fail(c, http.StatusConflict, "USN is already registered for door access")
 		default:

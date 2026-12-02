@@ -199,6 +199,23 @@ func (e *doorTestEnv) createMember(t *testing.T, name, usn string, year *int, em
 	return envelope.Member
 }
 
+func (e *doorTestEnv) createMemberWithExistingSlot(t *testing.T, name, usn string, slot int) doorTestMember {
+	t.Helper()
+	recorder := e.request(t, http.MethodPost, "/api/v1/door-access/members", e.adminToken, "", map[string]any{
+		"name":                      name,
+		"usn":                       usn,
+		"existing_fingerprint_slot": slot,
+	})
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("create linked door member: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	envelope := authTestDecode[doorTestMemberEnvelope](t, recorder)
+	if envelope.Member.ID == 0 {
+		t.Fatalf("create linked door member: missing member in %s", recorder.Body.String())
+	}
+	return envelope.Member
+}
+
 func (e *doorTestEnv) enrollMember(t *testing.T, member doorTestMember) doorTestEnrollment {
 	t.Helper()
 	recorder := e.request(t, http.MethodGet, "/api/v1/door-terminal/enrollment-session", "", e.deviceKey, nil)
@@ -233,7 +250,7 @@ func (e *doorTestEnv) enrollMember(t *testing.T, member doorTestMember) doorTest
 	return *completed.Enrollment
 }
 
-func (e *doorTestEnv) freeSlots(t *testing.T, count int) []int {
+func (e *doorTestEnv) doorUsedSlots(t *testing.T) map[int]bool {
 	t.Helper()
 	used := map[int]bool{}
 	var memberSlots []int
@@ -250,6 +267,39 @@ func (e *doorTestEnv) freeSlots(t *testing.T, count int) []int {
 	for _, slot := range blockedSlots {
 		used[slot] = true
 	}
+	return used
+}
+
+func (e *doorTestEnv) firstFreeEnrollSlot(t *testing.T) int {
+	t.Helper()
+	used := e.doorUsedSlots(t)
+	for slot := DoorFirstEnrollSlot; slot <= doorSlotMax; slot++ {
+		if !used[slot] {
+			return slot
+		}
+	}
+	t.Fatalf("expected a free enrollment slot from %d", DoorFirstEnrollSlot)
+	return 0
+}
+
+func (e *doorTestEnv) freeManualSlots(t *testing.T, count int) []int {
+	t.Helper()
+	used := e.doorUsedSlots(t)
+	free := make([]int, 0, count)
+	for slot := doorExistingSlotMin; slot <= doorExistingSlotMax && len(free) < count; slot++ {
+		if !used[slot] {
+			free = append(free, slot)
+		}
+	}
+	if len(free) < count {
+		t.Fatalf("expected at least %d free manual door slots, got %d", count, len(free))
+	}
+	return free
+}
+
+func (e *doorTestEnv) freeSlots(t *testing.T, count int) []int {
+	t.Helper()
+	used := e.doorUsedSlots(t)
 	free := make([]int, 0, count)
 	for slot := doorSlotMin; slot <= doorSlotMax && len(free) < count; slot++ {
 		if !used[slot] {
@@ -418,6 +468,157 @@ func TestDoorAccessForceDeleteAndSlotAllocationIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		env.db.DB.Where("id IN ?", []int64{second.ID, third.ID}).Delete(&models.DoorMember{})
 		env.db.DB.Where("member_id IN ?", []int64{second.ID, third.ID}).Delete(&models.DoorEnrollmentSession{})
+	})
+}
+
+func TestDoorEnrollmentSlotAllocationStartsAt41Integration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	clearDoorData := func() {
+		t.Helper()
+		for _, statement := range []string{
+			"DELETE FROM door_enrollment_sessions",
+			"DELETE FROM door_members",
+			"DELETE FROM door_blocked_slots",
+		} {
+			if err := env.db.DB.Exec(statement).Error; err != nil {
+				t.Fatalf("clear door data (%s): %v", statement, err)
+			}
+		}
+	}
+	clearDoorData()
+	t.Cleanup(clearDoorData)
+
+	suffix := time.Now().UnixNano()
+	first := env.createMember(t, fmt.Sprintf("Door Start %d", suffix), fmt.Sprintf("DOORSTART%d", suffix), nil, "")
+	if first.Slot != DoorFirstEnrollSlot {
+		t.Fatalf("first enrollment slot = %d, want %d", first.Slot, DoorFirstEnrollSlot)
+	}
+	second := env.createMember(t, fmt.Sprintf("Door Start B %d", suffix), fmt.Sprintf("DOORSTARTB%d", suffix), nil, "")
+	if second.Slot != DoorFirstEnrollSlot+1 {
+		t.Fatalf("second enrollment slot = %d, want %d", second.Slot, DoorFirstEnrollSlot+1)
+	}
+	recorder := env.request(t, http.MethodDelete, fmt.Sprintf("/api/v1/door-access/members/%d?force=true", first.ID), env.adminToken, "", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("force delete first member: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	var blocked models.DoorBlockedSlot
+	if err := env.db.DB.Where("slot = ?", first.Slot).First(&blocked).Error; err != nil {
+		t.Fatalf("expected blocked slot %d: %v", first.Slot, err)
+	}
+	third := env.createMember(t, fmt.Sprintf("Door Start C %d", suffix), fmt.Sprintf("DOORSTARTC%d", suffix), nil, "")
+	if third.Slot != DoorFirstEnrollSlot+2 {
+		t.Fatalf("third enrollment slot = %d, want %d (blocked slot %d must be skipped)", third.Slot, DoorFirstEnrollSlot+2, first.Slot)
+	}
+}
+
+func TestDoorAccessExistingSlotLinkIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	slots := env.freeManualSlots(t, 2)
+	suffix := time.Now().UnixNano()
+	linked := env.createMemberWithExistingSlot(t, fmt.Sprintf("Door Linked %d", suffix), fmt.Sprintf("DOORLINKED%d", suffix), slots[0])
+	if linked.Slot != slots[0] {
+		t.Fatalf("linked slot = %d, want %d", linked.Slot, slots[0])
+	}
+	if linked.Status != doorMemberStatusEnrolled {
+		t.Fatalf("linked status = %q, want %q", linked.Status, doorMemberStatusEnrolled)
+	}
+	if linked.Enrollment != nil {
+		t.Fatalf("linked member should not have an enrollment session, got %+v", linked.Enrollment)
+	}
+	var sessionCount int64
+	if err := env.db.DB.Model(&models.DoorEnrollmentSession{}).
+		Where("member_id = ?", linked.ID).Count(&sessionCount).Error; err != nil {
+		t.Fatalf("count linked sessions: %v", err)
+	}
+	if sessionCount != 0 {
+		t.Fatalf("linked member has %d enrollment sessions, want 0", sessionCount)
+	}
+	recorder := env.request(t, http.MethodGet, "/api/v1/door-terminal/authorized-slots", "", env.deviceKey, nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("authorized slots after link: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	authorized := authTestDecode[doorTestSlotsEnvelope](t, recorder)
+	if !doorTestHasSlot(authorized.Slots, slots[0]) {
+		t.Fatalf("authorized slots missing linked slot %d: %v", slots[0], authorized.Slots)
+	}
+
+	edited := env.createMember(t, fmt.Sprintf("Door Edit Link %d", suffix), fmt.Sprintf("DOOREDIT%d", suffix), nil, "")
+	editSlot := slots[1]
+	recorder = env.request(t, http.MethodPatch, fmt.Sprintf("/api/v1/door-access/members/%d", edited.ID), env.adminToken, "", map[string]any{
+		"existing_fingerprint_slot": editSlot,
+	})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("link slot on edit: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	updated := authTestDecode[doorTestMemberEnvelope](t, recorder)
+	if updated.Member.Slot != editSlot {
+		t.Fatalf("edited linked slot = %d, want %d", updated.Member.Slot, editSlot)
+	}
+	if updated.Member.Status != doorMemberStatusEnrolled {
+		t.Fatalf("edited linked status = %q, want %q", updated.Member.Status, doorMemberStatusEnrolled)
+	}
+	var activeCount int64
+	if err := env.db.DB.Model(&models.DoorEnrollmentSession{}).
+		Where("member_id = ? AND is_active = true", edited.ID).Count(&activeCount).Error; err != nil {
+		t.Fatalf("count active edited sessions: %v", err)
+	}
+	if activeCount != 0 {
+		t.Fatalf("edited linked member has %d active sessions, want 0", activeCount)
+	}
+	recorder = env.request(t, http.MethodGet, "/api/v1/door-terminal/authorized-slots", "", env.deviceKey, nil)
+	authorized = authTestDecode[doorTestSlotsEnvelope](t, recorder)
+	if !doorTestHasSlot(authorized.Slots, editSlot) {
+		t.Fatalf("authorized slots missing edited link %d: %v", editSlot, authorized.Slots)
+	}
+	t.Cleanup(func() {
+		for _, id := range []int64{linked.ID, edited.ID} {
+			env.db.DB.Where("member_id = ?", id).Delete(&models.DoorEnrollmentSession{})
+			env.db.DB.Where("id = ?", id).Delete(&models.DoorMember{})
+		}
+	})
+}
+
+func TestDoorAccessExistingSlotDuplicateRejectedIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	slot := env.freeManualSlots(t, 1)[0]
+	suffix := time.Now().UnixNano()
+	first := env.createMemberWithExistingSlot(t, fmt.Sprintf("Door Duplicate Link %d", suffix), fmt.Sprintf("DOORDUPL%d", suffix), slot)
+	recorder := env.request(t, http.MethodPost, "/api/v1/door-access/members", env.adminToken, "", map[string]any{
+		"name":                      fmt.Sprintf("Door Duplicate Link B %d", suffix),
+		"usn":                       fmt.Sprintf("DOORDUPLB%d", suffix),
+		"existing_fingerprint_slot": slot,
+	})
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("duplicate linked slot create: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	createResult := authTestDecode[doorTestMemberEnvelope](t, recorder)
+	if !strings.Contains(strings.ToLower(createResult.Message), "already linked") {
+		t.Fatalf("duplicate linked slot create message = %q", createResult.Message)
+	}
+
+	second := env.createMember(t, fmt.Sprintf("Door Duplicate Link C %d", suffix), fmt.Sprintf("DOORDUPLC%d", suffix), nil, "")
+	recorder = env.request(t, http.MethodPatch, fmt.Sprintf("/api/v1/door-access/members/%d", second.ID), env.adminToken, "", map[string]any{
+		"existing_fingerprint_slot": slot,
+	})
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("duplicate linked slot edit: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	editResult := authTestDecode[doorTestMemberEnvelope](t, recorder)
+	if !strings.Contains(strings.ToLower(editResult.Message), "already linked") {
+		t.Fatalf("duplicate linked slot edit message = %q", editResult.Message)
+	}
+	var stored models.DoorMember
+	if err := env.db.DB.First(&stored, second.ID).Error; err != nil {
+		t.Fatalf("load rejected member: %v", err)
+	}
+	if stored.Slot == slot {
+		t.Fatalf("rejected edit still changed slot to %d", slot)
+	}
+	t.Cleanup(func() {
+		for _, id := range []int64{first.ID, second.ID} {
+			env.db.DB.Where("member_id = ?", id).Delete(&models.DoorEnrollmentSession{})
+			env.db.DB.Where("id = ?", id).Delete(&models.DoorMember{})
+		}
 	})
 }
 
