@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -242,11 +243,12 @@ func (s *Server) doorTerminalAccess(c *gin.Context) {
 }
 
 type doorImportMember struct {
-	Slot  int    `json:"slot"`
-	Name  string `json:"name"`
-	USN   string `json:"usn"`
-	Year  string `json:"year"`
-	Email string `json:"email"`
+	Slot    int    `json:"slot"`
+	Name    string `json:"name"`
+	USN     string `json:"usn"`
+	Year    string `json:"year"`
+	Email   string `json:"email"`
+	Enabled *bool  `json:"enabled"`
 }
 
 type doorImportRequest struct {
@@ -284,7 +286,6 @@ func (s *Server) doorTerminalImport(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	now := time.Now().UTC()
 	imported := 0
 	skipped := 0
 	for _, item := range request.Members {
@@ -292,59 +293,39 @@ func (s *Server) doorTerminalImport(c *gin.Context) {
 		name := strings.TrimSpace(item.Name)
 		usn := strings.TrimSpace(item.USN)
 		email := strings.TrimSpace(item.Email)
-		if slot < doorSlotMin || slot > doorSlotMax || name == "" || usn == "" {
+		if slot < doorSlotMin || slot > doorSlotMax {
 			skipped++
 			continue
 		}
-		if _, message := validateDoorMemberEmail(email); message != "" {
-			skipped++
-			continue
+		if name == "" {
+			name = fmt.Sprintf("Unnamed slot %d", slot)
 		}
 		year := parseDoorImportYear(item.Year)
+		active := true
+		if item.Enabled != nil {
+			active = *item.Enabled
+		}
+		if strings.HasPrefix(strings.ToLower(name), "unnamed slot") {
+			active = false
+		}
 		err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			var existing models.DoorMember
 			existingErr := tx.Where("slot = ?", slot).First(&existing).Error
-			if existingErr != nil && !errors.Is(existingErr, gorm.ErrRecordNotFound) {
+			if existingErr == nil {
+				return errDoorImportSkip
+			}
+			if !errors.Is(existingErr, gorm.ErrRecordNotFound) {
 				return existingErr
 			}
-			if existingErr == nil {
+			if usn != "" {
 				var owner models.DoorMember
-				ownerErr := tx.Where("LOWER(usn) = ? AND id <> ?", strings.ToLower(usn), existing.ID).
-					First(&owner).Error
+				ownerErr := tx.Where("LOWER(usn) = ?", strings.ToLower(usn)).First(&owner).Error
 				if ownerErr == nil {
 					return errDoorImportSkip
 				}
 				if !errors.Is(ownerErr, gorm.ErrRecordNotFound) {
 					return ownerErr
 				}
-				if err := tx.Model(&models.DoorMember{}).Where("id = ?", existing.ID).
-					Updates(map[string]any{
-						"name":       name,
-						"usn":        usn,
-						"year":       year,
-						"email":      email,
-						"status":     doorMemberStatusEnrolled,
-						"is_active":  true,
-						"updated_at": now,
-					}).Error; err != nil {
-					return err
-				}
-				return tx.Model(&models.DoorEnrollmentSession{}).
-					Where("member_id = ? AND is_active = true", existing.ID).
-					Updates(map[string]any{
-						"is_active":    false,
-						"status":       doorSessionStatusCancelled,
-						"completed_at": now,
-						"updated_at":   now,
-					}).Error
-			}
-			var owner models.DoorMember
-			ownerErr := tx.Where("LOWER(usn) = ?", strings.ToLower(usn)).First(&owner).Error
-			if ownerErr == nil {
-				return errDoorImportSkip
-			}
-			if !errors.Is(ownerErr, gorm.ErrRecordNotFound) {
-				return ownerErr
 			}
 			member := models.DoorMember{
 				Slot:     slot,
@@ -352,10 +333,17 @@ func (s *Server) doorTerminalImport(c *gin.Context) {
 				USN:      usn,
 				Year:     year,
 				Email:    email,
-				IsActive: true,
+				IsActive: active,
 				Status:   doorMemberStatusEnrolled,
 			}
-			return tx.Create(&member).Error
+			if err := tx.Create(&member).Error; err != nil {
+				return err
+			}
+			if !active {
+				return tx.Model(&models.DoorMember{}).Where("id = ?", member.ID).
+					Update("is_active", false).Error
+			}
+			return nil
 		})
 		if err == nil {
 			imported++

@@ -685,7 +685,7 @@ func TestDoorTerminalImportIdempotentIntegration(t *testing.T) {
 		t.Fatalf("repeat import: status %d body %s", recorder.Code, recorder.Body.String())
 	}
 	result = authTestDecode[doorTestImportEnvelope](t, recorder)
-	if result.Imported != 2 || result.Skipped != 1 {
+	if result.Imported != 0 || result.Skipped != 3 {
 		t.Fatalf("repeat import counts: imported=%d skipped=%d", result.Imported, result.Skipped)
 	}
 	var count int64
@@ -694,6 +694,240 @@ func TestDoorTerminalImportIdempotentIntegration(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("expected one member for imported USN, count = %d", count)
+	}
+}
+
+func TestDoorTerminalImportBlankUSNIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	slots := env.freeSlots(t, 2)
+	suffix := time.Now().UnixNano()
+	payload := map[string]any{
+		"members": []map[string]any{
+			{
+				"slot":    slots[0],
+				"name":    fmt.Sprintf("Blank USN One %d", suffix),
+				"usn":     "",
+				"year":    "",
+				"email":   "",
+				"enabled": true,
+			},
+			{
+				"slot":  slots[1],
+				"name":  fmt.Sprintf("Blank USN Two %d", suffix),
+				"usn":   "",
+				"year":  "",
+				"email": "",
+			},
+		},
+	}
+	t.Cleanup(func() {
+		env.db.DB.Where("slot IN ?", slots).Delete(&models.DoorMember{})
+	})
+	recorder := env.request(t, http.MethodPost, "/api/v1/door-terminal/import", "", env.deviceKey, payload)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("blank USN import: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	result := authTestDecode[doorTestImportEnvelope](t, recorder)
+	if !result.Success || result.Imported != 2 || result.Skipped != 0 {
+		t.Fatalf("blank USN import counts: %+v body %s", result, recorder.Body.String())
+	}
+	var members []models.DoorMember
+	if err := env.db.DB.Where("slot IN ?", slots).Order("slot ASC").Find(&members).Error; err != nil {
+		t.Fatalf("load blank USN members: %v", err)
+	}
+	if len(members) != 2 {
+		t.Fatalf("expected 2 blank USN members, got %d", len(members))
+	}
+	for _, member := range members {
+		if member.USN != "" || member.Email != "" || member.Year != nil {
+			t.Fatalf("blank fields were not preserved: %+v", member)
+		}
+		if member.Status != doorMemberStatusEnrolled || !member.IsActive {
+			t.Fatalf("blank USN member status=%q active=%v", member.Status, member.IsActive)
+		}
+	}
+}
+
+func TestDoorTerminalImportUnnamedSlotDisabledIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	slot := env.freeSlots(t, 1)[0]
+	payload := map[string]any{
+		"members": []map[string]any{
+			{
+				"slot":    slot,
+				"name":    fmt.Sprintf("Unnamed slot %d", slot),
+				"usn":     "",
+				"year":    "",
+				"email":   "",
+				"enabled": false,
+			},
+		},
+	}
+	t.Cleanup(func() {
+		env.db.DB.Where("slot = ?", slot).Delete(&models.DoorMember{})
+	})
+	recorder := env.request(t, http.MethodPost, "/api/v1/door-terminal/import", "", env.deviceKey, payload)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("unnamed slot import: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	result := authTestDecode[doorTestImportEnvelope](t, recorder)
+	if !result.Success || result.Imported != 1 || result.Skipped != 0 {
+		t.Fatalf("unnamed slot import counts: %+v body %s", result, recorder.Body.String())
+	}
+	var stored models.DoorMember
+	if err := env.db.DB.Where("slot = ?", slot).First(&stored).Error; err != nil {
+		t.Fatalf("load unnamed slot member: %v", err)
+	}
+	if stored.Status != doorMemberStatusEnrolled {
+		t.Fatalf("unnamed slot status = %q, want %q", stored.Status, doorMemberStatusEnrolled)
+	}
+	if stored.IsActive {
+		t.Fatal("unnamed slot member must be created disabled")
+	}
+	recorder = env.request(t, http.MethodGet, "/api/v1/door-terminal/authorized-slots", "", env.deviceKey, nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("authorized slots after unnamed import: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	authorized := authTestDecode[doorTestSlotsEnvelope](t, recorder)
+	if doorTestHasSlot(authorized.Slots, slot) {
+		t.Fatalf("disabled unnamed slot %d must not be authorized: %v", slot, authorized.Slots)
+	}
+
+	recorder = env.request(t, http.MethodGet, "/api/v1/door-access/members", env.adminToken, "", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("member list after unnamed import: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	var list struct {
+		Success bool             `json:"success"`
+		Members []doorTestMember `json:"members"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode member list: %v body %s", err, recorder.Body.String())
+	}
+	found := false
+	for _, member := range list.Members {
+		if member.ID == stored.ID {
+			found = true
+			if member.IsActive {
+				t.Fatal("member list shows the unnamed slot member as active")
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("member list does not include unnamed slot member %d", stored.ID)
+	}
+
+	recorder = env.request(t, http.MethodPatch, fmt.Sprintf("/api/v1/door-access/members/%d", stored.ID), env.adminToken, "", map[string]any{
+		"is_active": true,
+	})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("enable unnamed slot member: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	recorder = env.request(t, http.MethodGet, "/api/v1/door-terminal/authorized-slots", "", env.deviceKey, nil)
+	authorized = authTestDecode[doorTestSlotsEnvelope](t, recorder)
+	if !doorTestHasSlot(authorized.Slots, slot) {
+		t.Fatalf("enabled imported slot %d missing from authorized slots: %v", slot, authorized.Slots)
+	}
+}
+
+func TestDoorTerminalImportMixedBatchIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	slots := env.freeSlots(t, 4)
+	suffix := time.Now().UnixNano()
+	namedUSN := fmt.Sprintf("IMPMIX%d", suffix)
+	payload := map[string]any{
+		"members": []map[string]any{
+			{
+				"slot":    slots[0],
+				"name":    fmt.Sprintf("Mixed Named %d", suffix),
+				"usn":     namedUSN,
+				"year":    "2nd Year",
+				"email":   fmt.Sprintf("mixed-named-%d@example.com", suffix),
+				"enabled": true,
+			},
+			{
+				"slot":    slots[1],
+				"name":    fmt.Sprintf("Unnamed slot %d", slots[1]),
+				"usn":     "",
+				"year":    "",
+				"email":   "",
+				"enabled": false,
+			},
+			{
+				"slot":  slots[2],
+				"name":  fmt.Sprintf("Mixed Blank USN %d", suffix),
+				"usn":   "",
+				"year":  "",
+				"email": "",
+			},
+			{
+				"slot":  slots[3],
+				"name":  fmt.Sprintf("Mixed Duplicate USN %d", suffix),
+				"usn":   namedUSN,
+				"year":  "",
+				"email": "",
+			},
+			{
+				"slot": 0,
+				"name": fmt.Sprintf("Mixed Invalid Slot %d", suffix),
+				"usn":  fmt.Sprintf("IMPBAD%d", suffix),
+			},
+		},
+	}
+	t.Cleanup(func() {
+		env.db.DB.Where("slot IN ?", slots).Delete(&models.DoorMember{})
+	})
+	recorder := env.request(t, http.MethodPost, "/api/v1/door-terminal/import", "", env.deviceKey, payload)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("mixed import: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	result := authTestDecode[doorTestImportEnvelope](t, recorder)
+	if !result.Success || result.Imported != 3 || result.Skipped != 2 {
+		t.Fatalf("mixed import counts: imported=%d skipped=%d body %s", result.Imported, result.Skipped, recorder.Body.String())
+	}
+	var named models.DoorMember
+	if err := env.db.DB.Where("slot = ?", slots[0]).First(&named).Error; err != nil {
+		t.Fatalf("load mixed named member: %v", err)
+	}
+	if !named.IsActive || named.Status != doorMemberStatusEnrolled || named.USN != namedUSN {
+		t.Fatalf("mixed named member = %+v", named)
+	}
+	var unnamed models.DoorMember
+	if err := env.db.DB.Where("slot = ?", slots[1]).First(&unnamed).Error; err != nil {
+		t.Fatalf("load mixed unnamed member: %v", err)
+	}
+	if unnamed.IsActive {
+		t.Fatal("mixed unnamed member must be disabled")
+	}
+	var blank models.DoorMember
+	if err := env.db.DB.Where("slot = ?", slots[2]).First(&blank).Error; err != nil {
+		t.Fatalf("load mixed blank USN member: %v", err)
+	}
+	if blank.USN != "" || !blank.IsActive {
+		t.Fatalf("mixed blank USN member = %+v", blank)
+	}
+	var duplicateCount int64
+	if err := env.db.DB.Model(&models.DoorMember{}).Where("slot = ?", slots[3]).Count(&duplicateCount).Error; err != nil {
+		t.Fatalf("count duplicate USN slot: %v", err)
+	}
+	if duplicateCount != 0 {
+		t.Fatalf("duplicate USN item created a member in slot %d", slots[3])
+	}
+
+	recorder = env.request(t, http.MethodPost, "/api/v1/door-terminal/import", "", env.deviceKey, payload)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("repeat mixed import: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	result = authTestDecode[doorTestImportEnvelope](t, recorder)
+	if !result.Success || result.Imported != 0 || result.Skipped != 5 {
+		t.Fatalf("repeat mixed import counts: imported=%d skipped=%d body %s", result.Imported, result.Skipped, recorder.Body.String())
+	}
+	var memberCount int64
+	if err := env.db.DB.Model(&models.DoorMember{}).Where("slot IN ?", slots).Count(&memberCount).Error; err != nil {
+		t.Fatalf("count mixed members: %v", err)
+	}
+	if memberCount != 3 {
+		t.Fatalf("repeat mixed import left %d members, want 3", memberCount)
 	}
 }
 

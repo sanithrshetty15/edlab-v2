@@ -6,7 +6,7 @@ type DoorMember struct {
 	ID        int64     `gorm:"primaryKey" json:"id"`
 	Slot      int       `gorm:"not null;uniqueIndex" json:"slot"`
 	Name      string    `gorm:"not null" json:"name"`
-	USN       string    `gorm:"not null;uniqueIndex:index_door_members_on_usn_lower" json:"usn"`
+	USN       string    `gorm:"not null" json:"usn"`
 	Year      *int      `gorm:"column:year" json:"year,omitempty"`
 	Email     string    `gorm:"not null" json:"email"`
 	IsActive  bool      `gorm:"default:true;index" json:"is_active"`
