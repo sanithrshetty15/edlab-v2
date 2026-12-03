@@ -20,38 +20,45 @@ export function Modal({
 }) {
   const dialogRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const dismissibleRef = useRef(dismissible);
   const titleId = useId();
   const descriptionId = useId();
 
-  const handleKeyDown = useCallback(
-    (event) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        if (dismissible) onClose();
-        return;
-      }
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    dismissibleRef.current = dismissible;
+  }, [onClose, dismissible]);
 
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll(FOCUSABLE)).filter(
-        (element) => element.offsetParent !== null || element === document.activeElement,
-      );
-      if (!focusable.length) {
-        event.preventDefault();
-        return;
-      }
+  const handleKeyDown = useCallback((event) => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    },
-    [onClose, dismissible],
-  );
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      if (dismissibleRef.current) onCloseRef.current?.();
+      return;
+    }
+
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(dialog.querySelectorAll(FOCUSABLE)).filter(
+      (element) => element.offsetParent !== null || element === document.activeElement,
+    );
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -63,7 +70,13 @@ export function Modal({
     const focusTimer = window.setTimeout(() => {
       const dialog = dialogRef.current;
       if (!dialog) return;
-      const target = dialog.querySelector(FOCUSABLE) || dialog;
+      if (dialog.contains(document.activeElement) && document.activeElement !== dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll(FOCUSABLE)).filter(
+        (element) => element.offsetParent !== null || element === document.activeElement,
+      );
+      const body = dialog.querySelector(".lab-modal__body");
+      const bodyFocusable = focusable.filter((element) => body?.contains(element));
+      const target = bodyFocusable[0] || focusable[0] || dialog;
       target.focus();
     }, 30);
 
