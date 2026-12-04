@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { membersManagementApi, tasksApi } from "../../../api/services";
 import { useApiResource } from "../../../hooks/useApiResource";
 import { ConfirmDialog, Modal } from "../../../components/app/Modal";
+import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -110,22 +111,27 @@ function TaskForm({ task, onClose, onSaved }) {
         required_attachments: requiredAttachments.trim(),
         target_academic_years: targetYears,
       };
-      const result = editing
+      return editing
         ? await tasksApi.update(task.id, payload)
         : await tasksApi.create(payload);
-      onSaved(result);
-      onClose();
     } catch (error) {
       setFormError(error);
-    } finally {
       setSaving(false);
+      throw error;
     }
+  };
+
+  const finishSave = (result) => {
+    setSaving(false);
+    onSaved(result);
+    onClose();
   };
 
   return (
     <Modal
       open
       onClose={onClose}
+      dismissible={!saving}
       title={editing ? "Edit task" : "New task"}
       description="Tasks are published to members in the selected academic years."
       size="lg"
@@ -134,9 +140,17 @@ function TaskForm({ task, onClose, onSaved }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <AppButton form="task-form" type="submit" variant="primary" loading={saving}>
-            {editing ? "Save changes" : "Create task"}
-          </AppButton>
+          <ActionButton
+            form="task-form"
+            type="submit"
+            variant="filled"
+            idleLabel={editing ? "Save changes" : "Create task"}
+            loadingLabel="Saving task"
+            successLabel="Task saved"
+            errorLabel="Try again"
+            onAction={handleSubmit}
+            onSuccess={finishSave}
+          />
         </>
       }
     >
@@ -331,20 +345,25 @@ function VerifySubmissionDialog({ task, members, onClose, onVerified }) {
     setSaving(true);
     setFormError(null);
     try {
-      const result = await tasksApi.verify(task.id, { member_id: memberId, decision: action });
-      onVerified(result);
-      onClose();
+      return await tasksApi.verify(task.id, { member_id: memberId, decision: action });
     } catch (error) {
       setFormError(error);
-    } finally {
       setSaving(false);
+      throw error;
     }
+  };
+
+  const finishVerify = (result) => {
+    setSaving(false);
+    onVerified(result);
+    onClose();
   };
 
   return (
     <Modal
       open
       onClose={onClose}
+      dismissible={!saving}
       title="Review task submission"
       description={`Task: ${task.title}`}
       footer={
@@ -352,14 +371,17 @@ function VerifySubmissionDialog({ task, members, onClose, onVerified }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <AppButton
+          <ActionButton
             form="verify-submission-form"
             type="submit"
-            variant={action === "reject" ? "danger" : "primary"}
-            loading={saving}
-          >
-            {action === "reject" ? "Reject submission" : "Verify submission"}
-          </AppButton>
+            variant={action === "reject" ? "danger" : "filled"}
+            idleLabel={action === "reject" ? "Reject submission" : "Verify submission"}
+            loadingLabel={action === "reject" ? "Rejecting submission" : "Verifying submission"}
+            successLabel={action === "reject" ? "Submission rejected" : "Submission verified"}
+            errorLabel="Try again"
+            onAction={handleSubmit}
+            onSuccess={finishVerify}
+          />
         </>
       }
     >
@@ -416,7 +438,6 @@ export default function TasksPage() {
   const [detailError, setDetailError] = useState(null);
   const [verifyTask, setVerifyTask] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
 
@@ -470,20 +491,21 @@ export default function TasksPage() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget || deleting) return;
-    setDeleting(true);
+  const deleteTask = async () => {
+    if (!deleteTarget) return;
     setActionError(null);
     try {
-      await tasksApi.remove(deleteTarget.id);
-      setNotice("Task deleted.");
-      setDeleteTarget(null);
-      resource.reload();
+      return await tasksApi.remove(deleteTarget.id);
     } catch (error) {
       setActionError(error);
-    } finally {
-      setDeleting(false);
+      throw error;
     }
+  };
+
+  const finishDeleteTask = () => {
+    setNotice("Task deleted.");
+    setDeleteTarget(null);
+    resource.reload();
   };
 
   return (
@@ -688,12 +710,15 @@ export default function TasksPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDelete}
+        onConfirm={deleteTask}
+        onConfirmed={finishDeleteTask}
         title="Delete this task?"
         description={`“${deleteTarget?.title || ""}” will be removed from the task list.`}
         confirmLabel="Delete task"
+        confirmLoadingLabel="Deleting task"
+        confirmSuccessLabel="Task deleted"
+        confirmErrorLabel="Try again"
         destructive
-        loading={deleting}
       />
     </>
   );

@@ -4,6 +4,7 @@ import { attendanceApi, membersApi } from "../../api/services";
 import { useApiResource } from "../../hooks/useApiResource";
 import { AppLink } from "../../components/app/Link";
 import { Modal } from "../../components/app/Modal";
+import { ActionButton } from "../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -90,7 +91,7 @@ function EditProfileDialog({ open, onClose, member, onUpdated }) {
 
     setSaving(true);
     try {
-      const result = await membersApi.updateProfile({
+      return await membersApi.updateProfile({
         github_url: githubUrl.trim() || null,
         linkedin_url: linkedinUrl.trim() || null,
         portfolio_url: portfolioUrl.trim() || null,
@@ -100,13 +101,17 @@ function EditProfileDialog({ open, onClose, member, onUpdated }) {
           .map((item) => item.trim())
           .filter(Boolean),
       });
-      onUpdated(result.member);
-      onClose();
     } catch (error) {
       setFormError(error);
-    } finally {
       setSaving(false);
+      throw error;
     }
+  };
+
+  const finishSave = (result) => {
+    setSaving(false);
+    onUpdated(result.member);
+    onClose();
   };
 
   const socialFields = [
@@ -119,6 +124,7 @@ function EditProfileDialog({ open, onClose, member, onUpdated }) {
     <Modal
       open={open}
       onClose={onClose}
+      dismissible={!saving}
       title="Edit profile"
       description="These details are shown to the lab team and on your member profile."
       size="lg"
@@ -127,9 +133,17 @@ function EditProfileDialog({ open, onClose, member, onUpdated }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <AppButton form="edit-profile-form" type="submit" variant="primary" loading={saving}>
-            Save changes
-          </AppButton>
+          <ActionButton
+            form="edit-profile-form"
+            type="submit"
+            variant="filled"
+            idleLabel="Save changes"
+            loadingLabel="Saving changes"
+            successLabel="Profile saved"
+            errorLabel="Try again"
+            onAction={handleSubmit}
+            onSuccess={finishSave}
+          />
         </>
       }
     >

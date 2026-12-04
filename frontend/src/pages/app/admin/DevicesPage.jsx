@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { devicesApi } from "../../../api/services";
+import { ConfirmDialog } from "../../../components/app/Modal";
 import {
   Alert,
   AppButton,
@@ -55,28 +56,24 @@ function readinessFor(reader, enrollment) {
 }
 
 function DeviceCard({ device, stale }) {
-    const [rotating, setRotating] = useState(false);
+  const [confirmingRotate, setConfirmingRotate] = useState(false);
   const [newApiKey, setNewApiKey] = useState("");
   const [rotateError, setRotateError] = useState("");
 
-  const handleRotateKey = async () => {
-    const confirmed = window.confirm(
-      "Rotate this device API key? The old key will stop working immediately.",
-    );
-    if (!confirmed) return;
-
-    setRotating(true);
+  const rotateKey = async () => {
     setRotateError("");
     setNewApiKey("");
 
     try {
-      const result = await devicesApi.rotateKey(device.id);
-      setNewApiKey(result.api_key);
+      return await devicesApi.rotateKey(device.id);
     } catch (err) {
       setRotateError(err?.message || "Failed to rotate device API key.");
-    } finally {
-      setRotating(false);
+      throw err;
     }
+  };
+
+  const finishRotateKey = (result) => {
+    setNewApiKey(result.api_key);
   };
   const readers = device.readers || [];
   const enrollment = device.enrollment || null;
@@ -183,9 +180,7 @@ function DeviceCard({ device, stale }) {
           <AppButton
             variant="outline"
             size="sm"
-            onClick={handleRotateKey}
-            loading={rotating}
-            disabled={rotating}
+            onClick={() => setConfirmingRotate(true)}
           >
             Rotate API Key
           </AppButton>
@@ -207,6 +202,20 @@ function DeviceCard({ device, stale }) {
             </Alert>
           )}
         </div>
+
+      <ConfirmDialog
+        open={confirmingRotate}
+        onClose={() => setConfirmingRotate(false)}
+        onConfirm={rotateKey}
+        onConfirmed={finishRotateKey}
+        title="Rotate this device API key?"
+        description="The old key will stop working immediately. Copy and store the new key when it appears."
+        confirmLabel="Rotate key"
+        confirmLoadingLabel="Rotating key"
+        confirmSuccessLabel="Key rotated"
+        confirmErrorLabel="Try again"
+        destructive
+      />
     </Panel>
   );
 }

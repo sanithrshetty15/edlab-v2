@@ -3,6 +3,7 @@ import { useAuth } from "../../auth/context";
 import { messagesApi } from "../../api/services";
 import { useApiResource } from "../../hooks/useApiResource";
 import { ConfirmDialog, Modal } from "../../components/app/Modal";
+import { ActionButton } from "../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -30,7 +31,7 @@ import {
 } from "../../components/app/AppIcons";
 import { formatDateTime, formatRelative } from "../../utils/format";
 
-function MessageCard({ message, currentUserId, isAdmin, onReply, onEdit, onDelete, onPin, actionBusy, allMessages }) {
+function MessageCard({ message, currentUserId, isAdmin, onReply, onEdit, onDelete, onPin, onPinSuccess, allMessages }) {
   const own = message.user?.id === currentUserId || message.user_id === currentUserId;
   const parent = message.reply_to_id
     ? allMessages.find((item) => item.id === message.reply_to_id)
@@ -68,15 +69,19 @@ function MessageCard({ message, currentUserId, isAdmin, onReply, onEdit, onDelet
             </AppButton>
           )}
           {isAdmin && (
-            <AppButton
+            <ActionButton
               variant="ghost"
               size="sm"
-              loading={actionBusy === `${message.id}:pin`}
-              onClick={() => onPin(message)}
+              idleLabel={message.is_pinned ? "Unpin" : "Pin"}
+              loadingLabel={message.is_pinned ? "Unpinning" : "Pinning"}
+              successLabel={message.is_pinned ? "Unpinned" : "Pinned"}
+              errorLabel="Try again"
+              onAction={() => onPin(message)}
+              onSuccess={() => onPinSuccess(message)}
             >
               <PinIcon className="h-3.5 w-3.5" />
               {message.is_pinned ? "Unpin" : "Pin"}
-            </AppButton>
+            </ActionButton>
           )}
           {(own || isAdmin) && (
             <AppButton variant="ghost" size="sm" className="lab-danger-text" onClick={() => onDelete(message)}>
@@ -102,8 +107,6 @@ export default function MessagesPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [sending, setSending] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [actionBusy, setActionBusy] = useState(null);
   const [formError, setFormError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -141,10 +144,11 @@ export default function MessagesPage() {
   const submitMessage = async (event) => {
     event.preventDefault();
     const trimmed = content.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed) return;
     if (trimmed.length > 2000) {
-      setFormError(new Error("Messages are limited to 2,000 characters."));
-      return;
+      const error = new Error("Messages are limited to 2,000 characters.");
+      setFormError(error);
+      throw error;
     }
 
     setSending(true);
@@ -156,69 +160,83 @@ export default function MessagesPage() {
       } else {
         await messagesApi.create({ content: trimmed });
       }
-      setContent("");
-      setReplyTo(null);
-      setNotice(replyTo ? "Reply posted." : "Message posted.");
-      if (!isSearching) resource.reload();
-      else setSearch("");
+      return { wasReply: Boolean(replyTo), wasSearching: isSearching };
     } catch (error) {
       setFormError(error);
+      throw error;
     } finally {
       setSending(false);
     }
   };
 
+  const finishSubmitMessage = (result) => {
+    if (!result) return;
+    setContent("");
+    setReplyTo(null);
+    setNotice(result.wasReply ? "Reply posted." : "Message posted.");
+    if (result.wasSearching) setSearch("");
+    else resource.reload();
+  };
+
   const submitEdit = async (event) => {
     event.preventDefault();
-    if (!editing || savingEdit) return;
+    if (!editing) return;
     const trimmed = editContent.trim();
     if (!trimmed) return;
 
     setSavingEdit(true);
     setActionError(null);
     try {
-      await messagesApi.edit(editing.id, { content: trimmed });
-      setNotice("Message updated.");
-      setEditing(null);
-      resource.reload();
+      return await messagesApi.edit(editing.id, { content: trimmed });
     } catch (error) {
       setActionError(error);
-    } finally {
       setSavingEdit(false);
+      throw error;
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget || deleting) return;
-    setDeleting(true);
+  const finishSubmitEdit = (result) => {
+    if (!result) return;
+    setSavingEdit(false);
+    setNotice("Message updated.");
+    setEditing(null);
+    resource.reload();
+  };
+
+  const deleteMessage = async () => {
+    if (!deleteTarget) return;
     setActionError(null);
     try {
-      await messagesApi.remove(deleteTarget.id);
-      setNotice("Message deleted.");
-      setDeleteTarget(null);
-      resource.reload();
-      if (auth.isAdmin) pinnedResource.reload();
+      return await messagesApi.remove(deleteTarget.id);
     } catch (error) {
       setActionError(error);
-    } finally {
-      setDeleting(false);
+      throw error;
     }
   };
 
-  const handlePin = async (message) => {
-    setActionBusy(`${message.id}:pin`);
+  const finishDeleteMessage = () => {
+    setNotice("Message deleted.");
+    setDeleteTarget(null);
+    resource.reload();
+    if (auth.isAdmin) pinnedResource.reload();
+  };
+
+  const pinMessage = async (message) => {
     setActionError(null);
     try {
       if (message.is_pinned) await messagesApi.unpin(message.id);
       else await messagesApi.pin(message.id);
-      setNotice(message.is_pinned ? "Message unpinned." : "Message pinned.");
-      resource.reload();
-      pinnedResource.reload();
+      return message;
     } catch (error) {
       setActionError(error);
-    } finally {
-      setActionBusy(null);
+      throw error;
     }
+  };
+
+  const finishPinMessage = (message) => {
+    setNotice(message.is_pinned ? "Message unpinned." : "Message pinned.");
+    resource.reload();
+    pinnedResource.reload();
   };
 
   return (
@@ -298,7 +316,6 @@ export default function MessagesPage() {
                   allMessages={messages}
                   currentUserId={auth.user?.id}
                   isAdmin={auth.isAdmin}
-                  actionBusy={actionBusy}
                   onReply={(target) => {
                     setReplyTo(target);
                     document.getElementById("message-composer")?.focus();
@@ -308,7 +325,8 @@ export default function MessagesPage() {
                     setEditContent(target.content);
                   }}
                   onDelete={setDeleteTarget}
-                  onPin={handlePin}
+                  onPin={pinMessage}
+                  onPinSuccess={finishPinMessage}
                 />
               ))
             )}
@@ -348,10 +366,20 @@ export default function MessagesPage() {
             />
             <div className="lab-composer__footer">
               <span className="lab-muted lab-small">{content.length}/2000</span>
-              <AppButton type="submit" variant="primary" loading={sending} disabled={!content.trim()}>
+              <ActionButton
+                type="submit"
+                variant="filled"
+                idleLabel={replyTo ? "Post reply" : "Send message"}
+                loadingLabel={replyTo ? "Posting reply" : "Sending message"}
+                successLabel={replyTo ? "Reply posted" : "Message sent"}
+                errorLabel="Try again"
+                disabled={!content.trim()}
+                onAction={submitMessage}
+                onSuccess={finishSubmitMessage}
+              >
                 <SendIcon className="h-4 w-4" />
                 {replyTo ? "Post reply" : "Send message"}
-              </AppButton>
+              </ActionButton>
             </div>
           </form>
         </Panel>
@@ -397,6 +425,7 @@ export default function MessagesPage() {
       <Modal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
+        dismissible={!savingEdit}
         title="Edit message"
         description="Your edit is visible to everyone in the conversation."
         footer={
@@ -404,9 +433,18 @@ export default function MessagesPage() {
             <AppButton variant="ghost" onClick={() => setEditing(null)} disabled={savingEdit}>
               Cancel
             </AppButton>
-            <AppButton form="edit-message-form" type="submit" variant="primary" loading={savingEdit}>
-              Save changes
-            </AppButton>
+            <ActionButton
+              form="edit-message-form"
+              type="submit"
+              variant="filled"
+              idleLabel="Save changes"
+              loadingLabel="Saving changes"
+              successLabel="Message updated"
+              errorLabel="Try again"
+              disabled={!editContent.trim()}
+              onAction={submitEdit}
+              onSuccess={finishSubmitEdit}
+            />
           </>
         }
       >
@@ -426,12 +464,15 @@ export default function MessagesPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDelete}
+        onConfirm={deleteMessage}
+        onConfirmed={finishDeleteMessage}
         title="Delete this message?"
         description="The message will be removed from the conversation."
         confirmLabel="Delete message"
+        confirmLoadingLabel="Deleting message"
+        confirmSuccessLabel="Message deleted"
+        confirmErrorLabel="Try again"
         destructive
-        loading={deleting}
       />
     </>
   );

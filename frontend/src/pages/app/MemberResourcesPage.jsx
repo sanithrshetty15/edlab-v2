@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { borrowingApi, inventoryApi, returnsApi } from "../../api/services";
 import { useApiResource } from "../../hooks/useApiResource";
 import { Modal } from "../../components/app/Modal";
+import { ActionButton } from "../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -62,24 +63,29 @@ function RequestDialog({ item, onClose, onSaved }) {
     setError(null);
     setFormError(null);
     try {
-      const result = await borrowingApi.create({
+      return await borrowingApi.create({
         item_id: item.id,
         quantity: amount,
         purpose: purpose.trim(),
       });
-      onSaved(result);
-      onClose();
     } catch (requestError) {
       setFormError(requestError);
-    } finally {
       setSaving(false);
+      throw requestError;
     }
+  };
+
+  const finishRequest = (result) => {
+    setSaving(false);
+    onSaved(result);
+    onClose();
   };
 
   return (
     <Modal
       open
       onClose={onClose}
+      dismissible={!saving}
       title={`Request ${item.name}`}
       description={`${item.available_quantity} of ${item.total_quantity} available${
         item.storage_location ? ` · stored at ${item.storage_location}` : ""
@@ -89,9 +95,17 @@ function RequestDialog({ item, onClose, onSaved }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <AppButton form="borrow-request-form" type="submit" variant="primary" loading={saving}>
-            Submit request
-          </AppButton>
+          <ActionButton
+            form="borrow-request-form"
+            type="submit"
+            variant="filled"
+            idleLabel="Submit request"
+            loadingLabel="Submitting request"
+            successLabel="Request sent"
+            errorLabel="Try again"
+            onAction={handleSubmit}
+            onSuccess={finishRequest}
+          />
         </>
       }
     >
@@ -154,23 +168,28 @@ function ReturnDialog({ borrow, onClose, onSaved }) {
     setSaving(true);
     setFormError(null);
     try {
-      const result = await returnsApi.create({
+      return await returnsApi.create({
         borrow_record_id: borrow.id,
         condition_note: note.trim() || undefined,
       });
-      onSaved(result);
-      onClose();
     } catch (error) {
       setFormError(error);
-    } finally {
       setSaving(false);
+      throw error;
     }
+  };
+
+  const finishReturn = (result) => {
+    setSaving(false);
+    onSaved(result);
+    onClose();
   };
 
   return (
     <Modal
       open
       onClose={onClose}
+      dismissible={!saving}
       title={`Return ${borrow.item?.name || "equipment"}`}
       description={`Borrowed ${formatDate(borrow.borrowed_at)} · due ${formatDate(borrow.due_date)}`}
       footer={
@@ -178,9 +197,17 @@ function ReturnDialog({ borrow, onClose, onSaved }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <AppButton form="return-request-form" type="submit" variant="primary" loading={saving}>
-            Request return
-          </AppButton>
+          <ActionButton
+            form="return-request-form"
+            type="submit"
+            variant="filled"
+            idleLabel="Request return"
+            loadingLabel="Requesting return"
+            successLabel="Return requested"
+            errorLabel="Try again"
+            onAction={handleSubmit}
+            onSuccess={finishReturn}
+          />
         </>
       }
     >

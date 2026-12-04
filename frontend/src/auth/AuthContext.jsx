@@ -234,16 +234,25 @@ export function AuthProvider({ children }) {
     [completeLogin],
   );
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (options = {}) => {
+    const clearLocalSession = async () => {
+      await tokenStore.clear();
+      setState({ ...initialState, status: "unauthenticated" });
+    };
+
     try {
       const token = await tokenStore.load();
       if (token) await authApi.logout();
     } catch {
       // The local session is cleared even if the server is unreachable.
-    } finally {
-      await tokenStore.clear();
-      setState({ ...initialState, status: "unauthenticated" });
     }
+
+    if (options.deferState) {
+      return { commit: clearLocalSession };
+    }
+
+    await clearLocalSession();
+    return { commit: clearLocalSession };
   }, []);
 
   const changePassword = useCallback(async (payload) => {

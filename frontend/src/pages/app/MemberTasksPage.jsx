@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { tasksApi } from "../../api/services";
 import { useApiResource } from "../../hooks/useApiResource";
 import { Modal } from "../../components/app/Modal";
+import { ActionButton } from "../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -66,7 +67,7 @@ function statusLabel(task) {
   return "Not submitted";
 }
 
-function TaskDetail({ task, loading, error, submitting, onSubmit, onClose }) {
+function TaskDetail({ task, loading, error, submitting, onSubmit, onSubmitted, onClose }) {
   const canSubmit =
     task &&
     !task.is_verified &&
@@ -77,6 +78,7 @@ function TaskDetail({ task, loading, error, submitting, onSubmit, onClose }) {
     <Modal
       open
       onClose={onClose}
+      dismissible={!submitting}
       title={task?.title || "Task details"}
       description={task?.task_type ? titleCase(task.task_type) : undefined}
       size="lg"
@@ -86,10 +88,18 @@ function TaskDetail({ task, loading, error, submitting, onSubmit, onClose }) {
             Close
           </AppButton>
           {canSubmit && (
-            <AppButton variant="primary" onClick={onSubmit} loading={submitting}>
+            <ActionButton
+              variant="filled"
+              idleLabel="Mark as submitted"
+              loadingLabel="Marking submitted"
+              successLabel="Submitted"
+              errorLabel="Try again"
+              onAction={onSubmit}
+              onSuccess={onSubmitted}
+            >
               <SendIcon className="h-4 w-4" />
               Mark as submitted
-            </AppButton>
+            </ActionButton>
           )}
         </>
       }
@@ -234,24 +244,28 @@ export default function MemberTasksPage() {
     setSubmitting(true);
     setActionError(null);
     try {
-      const result = await tasksApi.submit(detail.id);
-      setNotice(result.message || "Task marked as submitted.");
-      setDetail((current) =>
-        current
-          ? {
-              ...current,
-              is_submitted: true,
-              submission_status: result.submission?.status || "submitted",
-              submission: { ...(current.submission || {}), ...(result.submission || {}) },
-            }
-          : current,
-      );
-      resource.reload();
+      return await tasksApi.submit(detail.id);
     } catch (error) {
       setActionError(error);
-    } finally {
       setSubmitting(false);
+      throw error;
     }
+  };
+
+  const finishSubmitTask = (result) => {
+    setSubmitting(false);
+    setNotice(result.message || "Task marked as submitted.");
+    setDetail((current) =>
+      current
+        ? {
+            ...current,
+            is_submitted: true,
+            submission_status: result.submission?.status || "submitted",
+            submission: { ...(current.submission || {}), ...(result.submission || {}) },
+          }
+        : current,
+    );
+    resource.reload();
   };
 
   const openCount = tasks.filter(
@@ -397,6 +411,7 @@ export default function MemberTasksPage() {
           error={detailError}
           submitting={submitting}
           onSubmit={submitTask}
+          onSubmitted={finishSubmitTask}
           onClose={() => {
             if (submitting) return;
             setDetail(null);

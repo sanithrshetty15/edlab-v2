@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { borrowingApi, returnsApi } from "../../../api/services";
 import { useApiResource } from "../../../hooks/useApiResource";
 import { Modal } from "../../../components/app/Modal";
+import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -44,7 +45,7 @@ const RETURN_STATUS_OPTIONS = [
   { value: "rejected", label: "Rejected" },
 ];
 
-function ActionDialog({ open, title, description, label, required, submitLabel, tone = "primary", onClose, onSubmit }) {
+function ActionDialog({ open, title, description, label, required, submitLabel, tone = "primary", onClose, onSubmit, onCompleted }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -58,12 +59,11 @@ function ActionDialog({ open, title, description, label, required, submitLabel, 
     setSaving(true);
     setError(null);
     try {
-      await onSubmit(value.trim());
-      onClose();
+      return await onSubmit(value.trim());
     } catch (requestError) {
       setError(requestError);
-    } finally {
       setSaving(false);
+      throw requestError;
     }
   };
 
@@ -71,19 +71,27 @@ function ActionDialog({ open, title, description, label, required, submitLabel, 
     <Modal
       open={open}
       onClose={onClose}
+      dismissible={!saving}
       title={title}
       description={description}
       footer={
         <>
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>Cancel</AppButton>
-          <AppButton
+          <ActionButton
             form="action-dialog-form"
             type="submit"
-            variant={tone}
-            loading={saving}
-          >
-            {submitLabel}
-          </AppButton>
+            variant={tone === "danger" ? "danger" : "filled"}
+            idleLabel={submitLabel}
+            loadingLabel="Working"
+            successLabel="Done"
+            errorLabel="Try again"
+            onAction={handleSubmit}
+            onSuccess={(result) => {
+              setSaving(false);
+              onCompleted?.(result);
+              onClose();
+            }}
+          />
         </>
       }
     >
@@ -132,19 +140,23 @@ function BorrowRequestsPanel() {
     setActionError(null);
     try {
       if (action === "approve") {
-        const result = await borrowingApi.approve(request.id, {
+        return await borrowingApi.approve(request.id, {
           approval_reason: reason || undefined,
         });
-        setNotice(result.message || "Borrow request approved.");
-      } else {
-        const result = await borrowingApi.reject(request.id, { reason });
-        setNotice(result.message || "Borrow request rejected.");
       }
-      resource.reload();
+      return await borrowingApi.reject(request.id, { reason });
     } catch (error) {
       setActionError(error);
       throw error;
     }
+  };
+
+  const finishAction = (result) => {
+    setNotice(
+      result.message ||
+        (dialog?.action === "approve" ? "Borrow request approved." : "Borrow request rejected."),
+    );
+    resource.reload();
   };
 
   return (
@@ -294,6 +306,7 @@ function BorrowRequestsPanel() {
           tone={dialog.action === "reject" ? "danger" : "primary"}
           onClose={() => setDialog(null)}
           onSubmit={(reason) => runAction(dialog.request, dialog.action, reason)}
+          onCompleted={finishAction}
         />
       )}
     </>
@@ -324,19 +337,23 @@ function ReturnRequestsPanel() {
     setActionError(null);
     try {
       if (action === "confirm") {
-        const result = await returnsApi.confirm(request.id, {
+        return await returnsApi.confirm(request.id, {
           condition_note: value || undefined,
         });
-        setNotice(result.message || "Return confirmed.");
-      } else {
-        const result = await returnsApi.reject(request.id, { reason: value });
-        setNotice(result.message || "Return request rejected.");
       }
-      resource.reload();
+      return await returnsApi.reject(request.id, { reason: value });
     } catch (error) {
       setActionError(error);
       throw error;
     }
+  };
+
+  const finishAction = (result) => {
+    setNotice(
+      result.message ||
+        (dialog?.action === "confirm" ? "Return confirmed." : "Return request rejected."),
+    );
+    resource.reload();
   };
 
   return (
@@ -478,6 +495,7 @@ function ReturnRequestsPanel() {
           tone={dialog.action === "reject" ? "danger" : "primary"}
           onClose={() => setDialog(null)}
           onSubmit={(value) => runAction(dialog.request, dialog.action, value)}
+          onCompleted={finishAction}
         />
       )}
     </>

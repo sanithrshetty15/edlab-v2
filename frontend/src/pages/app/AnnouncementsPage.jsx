@@ -3,6 +3,7 @@ import { useAuth } from "../../auth/context";
 import { announcementsApi } from "../../api/services";
 import { useApiResource } from "../../hooks/useApiResource";
 import { ConfirmDialog, Modal } from "../../components/app/Modal";
+import { ActionButton } from "../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -68,34 +69,37 @@ function AnnouncementForm({ announcement, onClose, onSaved }) {
 
     setSaving(true);
     try {
-      let result;
       if (editing) {
-        result = await announcementsApi.update(announcement.id, {
+        return await announcementsApi.update(announcement.id, {
           title: title.trim(),
           content: content.trim(),
           is_important: important,
-        });
-      } else {
-        result = await announcementsApi.create({
-          title: title.trim(),
-          content: content.trim(),
-          is_important: important,
-          scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
         });
       }
-      onSaved(result);
-      onClose();
+      return await announcementsApi.create({
+        title: title.trim(),
+        content: content.trim(),
+        is_important: important,
+        scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
+      });
     } catch (error) {
       setFormError(error);
-    } finally {
       setSaving(false);
+      throw error;
     }
+  };
+
+  const finishSave = (result) => {
+    setSaving(false);
+    onSaved(result);
+    onClose();
   };
 
   return (
     <Modal
       open
       onClose={onClose}
+      dismissible={!saving}
       title={editing ? "Edit announcement" : "New announcement"}
       description={
         editing
@@ -108,9 +112,17 @@ function AnnouncementForm({ announcement, onClose, onSaved }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <AppButton form="announcement-form" type="submit" variant="primary" loading={saving}>
-            {editing ? "Save changes" : scheduledAt ? "Schedule announcement" : "Publish announcement"}
-          </AppButton>
+          <ActionButton
+            form="announcement-form"
+            type="submit"
+            variant="filled"
+            idleLabel={editing ? "Save changes" : scheduledAt ? "Schedule announcement" : "Publish announcement"}
+            loadingLabel="Saving announcement"
+            successLabel="Announcement saved"
+            errorLabel="Try again"
+            onAction={handleSubmit}
+            onSuccess={finishSave}
+          />
         </>
       }
     >
@@ -270,23 +282,31 @@ export default function AnnouncementsPage() {
     }
   };
 
-  const runAction = async (id, action, successMessage) => {
-    setActionBusy(`${id}:${action}`);
+  const performAction = async (id, action) => {
     setActionError(null);
     setNotice(null);
     try {
-      if (action === "publish") await announcementsApi.publish(id);
-      else if (action === "unpublish") await announcementsApi.unpublish(id);
-      else if (action === "pin") await announcementsApi.togglePin(id);
-      else if (action === "delete") await announcementsApi.remove(id);
-      setNotice(successMessage);
-      setDeleteTarget(null);
-      resource.reload();
+      if (action === "publish") return await announcementsApi.publish(id);
+      if (action === "unpublish") return await announcementsApi.unpublish(id);
+      if (action === "pin") return await announcementsApi.togglePin(id);
+      return await announcementsApi.remove(id);
     } catch (error) {
       setActionError(error);
-    } finally {
-      setActionBusy(null);
+      throw error;
     }
+  };
+
+  const finishAction = (message) => {
+    setNotice(message);
+    resource.reload();
+  };
+
+  const deleteAnnouncement = () => performAction(deleteTarget.id, "delete");
+
+  const finishDeleteAnnouncement = () => {
+    setNotice("Announcement deleted.");
+    setDeleteTarget(null);
+    resource.reload();
   };
 
   return (
@@ -416,33 +436,45 @@ export default function AnnouncementsPage() {
                         Edit
                       </AppButton>
                       {announcement.is_published ? (
-                        <AppButton
+                        <ActionButton
                           variant="ghost"
                           size="sm"
-                          loading={actionBusy === `${announcement.id}:unpublish`}
-                          onClick={() => runAction(announcement.id, "unpublish", "Announcement moved back to draft.")}
-                        >
-                          Unpublish
-                        </AppButton>
+                          idleLabel="Unpublish"
+                          loadingLabel="Unpublishing"
+                          successLabel="Unpublished"
+                          errorLabel="Try again"
+                          onAction={() => performAction(announcement.id, "unpublish")}
+                          onSuccess={() => finishAction("Announcement moved back to draft.")}
+                        />
                       ) : (
-                        <AppButton
+                        <ActionButton
                           variant="ghost"
                           size="sm"
-                          loading={actionBusy === `${announcement.id}:publish`}
-                          onClick={() => runAction(announcement.id, "publish", "Announcement published.")}
-                        >
-                          Publish now
-                        </AppButton>
+                          idleLabel="Publish now"
+                          loadingLabel="Publishing"
+                          successLabel="Published"
+                          errorLabel="Try again"
+                          onAction={() => performAction(announcement.id, "publish")}
+                          onSuccess={() => finishAction("Announcement published.")}
+                        />
                       )}
-                      <AppButton
+                      <ActionButton
                         variant="ghost"
                         size="sm"
-                        loading={actionBusy === `${announcement.id}:pin`}
-                        onClick={() => runAction(announcement.id, "pin", announcement.is_pinned ? "Announcement unpinned." : "Announcement pinned.")}
+                        idleLabel={announcement.is_pinned ? "Unpin" : "Pin"}
+                        loadingLabel={announcement.is_pinned ? "Unpinning" : "Pinning"}
+                        successLabel={announcement.is_pinned ? "Unpinned" : "Pinned"}
+                        errorLabel="Try again"
+                        onAction={() => performAction(announcement.id, "pin")}
+                        onSuccess={() =>
+                          finishAction(
+                            announcement.is_pinned ? "Announcement unpinned." : "Announcement pinned.",
+                          )
+                        }
                       >
                         <PinIcon className="h-3.5 w-3.5" />
                         {announcement.is_pinned ? "Unpin" : "Pin"}
-                      </AppButton>
+                      </ActionButton>
                       <AppButton
                         variant="ghost"
                         size="sm"
@@ -498,12 +530,15 @@ export default function AnnouncementsPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={() => runAction(deleteTarget.id, "delete", "Announcement deleted.")}
+        onConfirm={deleteAnnouncement}
+        onConfirmed={finishDeleteAnnouncement}
         title="Delete this announcement?"
         description={`“${deleteTarget?.title || ""}” will be removed from the public API. This can only be undone directly in the database.`}
         confirmLabel="Delete announcement"
+        confirmLoadingLabel="Deleting announcement"
+        confirmSuccessLabel="Announcement deleted"
+        confirmErrorLabel="Try again"
         destructive
-        loading={actionBusy === `${deleteTarget?.id}:delete`}
       />
     </>
   );

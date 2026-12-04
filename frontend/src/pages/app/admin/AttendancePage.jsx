@@ -7,6 +7,7 @@ import {
 import { useApiResource } from "../../../hooks/useApiResource";
 import { useSilentPoll } from "../../../hooks/useSilentPoll";
 import { ConfirmDialog, Modal } from "../../../components/app/Modal";
+import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import MemberAttendanceDrawer from "../../../components/member/MemberAttendanceDrawer";
 import {
   Alert,
@@ -131,26 +132,31 @@ function ManualAttendanceDialog({ members, onClose, onSaved }) {
 
     setSaving(true);
     try {
-      const result = await attendanceApi.create({
+      return await attendanceApi.create({
         member_id: memberId,
         entry_date: date,
         entry_time: `${date}T${time}:00`,
         source,
         device_reference: deviceReference.trim() || undefined,
       });
-      onSaved(result);
-      onClose();
     } catch (error) {
       setFormError(error);
-    } finally {
       setSaving(false);
+      throw error;
     }
+  };
+
+  const finishSave = (result) => {
+    setSaving(false);
+    onSaved(result);
+    onClose();
   };
 
   return (
     <Modal
       open
       onClose={onClose}
+      dismissible={!saving}
       title="Record manual attendance"
       description="Creates an official attendance entry for an active member."
       footer={
@@ -158,9 +164,17 @@ function ManualAttendanceDialog({ members, onClose, onSaved }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <AppButton form="attendance-form" type="submit" variant="primary" loading={saving}>
-            Record entry
-          </AppButton>
+          <ActionButton
+            form="attendance-form"
+            type="submit"
+            variant="filled"
+            idleLabel="Record entry"
+            loadingLabel="Recording entry"
+            successLabel="Entry recorded"
+            errorLabel="Try again"
+            onAction={handleSubmit}
+            onSuccess={finishSave}
+          />
         </>
       }
     >
@@ -302,7 +316,6 @@ export default function AttendancePage() {
   });
   const [formOpen, setFormOpen] = useState(false);
   const [logoutTarget, setLogoutTarget] = useState(null);
-  const [logoutBusy, setLogoutBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [tab, setTab] = useState("live");
@@ -399,20 +412,21 @@ export default function AttendancePage() {
     [],
   );
 
-  const handleLogout = async () => {
-    if (!logoutTarget || logoutBusy) return;
-    setLogoutBusy(true);
+  const recordLogout = async () => {
+    if (!logoutTarget) return;
     setActionError(null);
     try {
-      await attendanceApi.recordLogout(logoutTarget.id);
-      setNotice("Logout recorded.");
-      setLogoutTarget(null);
-      refreshAll();
+      return await attendanceApi.recordLogout(logoutTarget.id);
     } catch (error) {
       setActionError(error);
-    } finally {
-      setLogoutBusy(false);
+      throw error;
     }
+  };
+
+  const finishLogout = () => {
+    setNotice("Logout recorded.");
+    setLogoutTarget(null);
+    refreshAll();
   };
 
   const openMemberDetail = useCallback((member) => {
@@ -634,7 +648,14 @@ export default function AttendancePage() {
                         <td>{record.created_by || "Biometric sync"}</td>
                         <td>
                           {!record.exit_time && (
-                            <AppButton variant="ghost" size="sm" onClick={() => setLogoutTarget(record)}>
+                            <AppButton
+                              variant="ghost"
+                              size="sm"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setLogoutTarget(record);
+                              }}
+                            >
                               Record logout
                             </AppButton>
                           )}
@@ -702,11 +723,14 @@ export default function AttendancePage() {
       <ConfirmDialog
         open={Boolean(logoutTarget)}
         onClose={() => setLogoutTarget(null)}
-        onConfirm={handleLogout}
+        onConfirm={recordLogout}
+        onConfirmed={finishLogout}
         title="Record logout?"
         description={`Close the open session for ${logoutTarget?.member?.name || "this member"} at the current time.`}
         confirmLabel="Record logout"
-        loading={logoutBusy}
+        confirmLoadingLabel="Recording logout"
+        confirmSuccessLabel="Logout recorded"
+        confirmErrorLabel="Try again"
       />
 
       {detailMember && <MemberDetailPanel member={detailMember} onClose={closeMemberDetail} />}

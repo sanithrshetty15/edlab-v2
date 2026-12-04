@@ -17,11 +17,10 @@ export default function PasswordChangePage({ mandatory = false, onComplete }) {
     return () => document.body.classList.remove("password-mode");
   }, [mandatory]);
 
-  const signOut = async () => {
-    await auth.logout();
-  };
+  const signOut = async () => auth.logout({ deferState: true });
 
-  const finishSignOut = () => {
+  const finishSignOut = async (result) => {
+    await result?.commit?.();
     navigate("/login", { replace: true });
   };
 

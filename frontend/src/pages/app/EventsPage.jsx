@@ -3,6 +3,7 @@ import { useAuth } from "../../auth/context";
 import { eventsApi } from "../../api/services";
 import { useApiResource } from "../../hooks/useApiResource";
 import { ConfirmDialog, Modal } from "../../components/app/Modal";
+import { ActionButton } from "../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -97,22 +98,27 @@ function EventForm({ event, onClose, onSaved }) {
         venue: venue.trim(),
         external_links: links,
       };
-      const result = editing
+      return editing
         ? await eventsApi.update(event.id, payload)
         : await eventsApi.create(payload);
-      onSaved(result);
-      onClose();
     } catch (error) {
       setFormError(error);
-    } finally {
       setSaving(false);
+      throw error;
     }
+  };
+
+  const finishSave = (result) => {
+    setSaving(false);
+    onSaved(result);
+    onClose();
   };
 
   return (
     <Modal
       open
       onClose={onClose}
+      dismissible={!saving}
       title={editing ? "Edit event" : "New event"}
       description="Events are visible to signed-in members on the lab calendar."
       size="lg"
@@ -121,9 +127,17 @@ function EventForm({ event, onClose, onSaved }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <AppButton form="event-form" type="submit" variant="primary" loading={saving}>
-            {editing ? "Save changes" : "Create event"}
-          </AppButton>
+          <ActionButton
+            form="event-form"
+            type="submit"
+            variant="filled"
+            idleLabel={editing ? "Save changes" : "Create event"}
+            loadingLabel="Saving event"
+            successLabel="Event saved"
+            errorLabel="Try again"
+            onAction={handleSubmit}
+            onSuccess={finishSave}
+          />
         </>
       }
     >
@@ -290,7 +304,6 @@ export default function EventsPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
 
@@ -339,20 +352,21 @@ export default function EventsPage() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget || deleting) return;
-    setDeleting(true);
+  const deleteEvent = async () => {
+    if (!deleteTarget) return;
     setActionError(null);
     try {
-      await eventsApi.remove(deleteTarget.id);
-      setNotice("Event deleted.");
-      setDeleteTarget(null);
-      resource.reload();
+      return await eventsApi.remove(deleteTarget.id);
     } catch (error) {
       setActionError(error);
-    } finally {
-      setDeleting(false);
+      throw error;
     }
+  };
+
+  const finishDeleteEvent = () => {
+    setNotice("Event deleted.");
+    setDeleteTarget(null);
+    resource.reload();
   };
 
   return (
@@ -554,12 +568,15 @@ export default function EventsPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDelete}
+        onConfirm={deleteEvent}
+        onConfirmed={finishDeleteEvent}
         title="Delete this event?"
         description={`“${deleteTarget?.title || ""}” will be removed from the lab calendar.`}
         confirmLabel="Delete event"
+        confirmLoadingLabel="Deleting event"
+        confirmSuccessLabel="Event deleted"
+        confirmErrorLabel="Try again"
         destructive
-        loading={deleting}
       />
     </>
   );

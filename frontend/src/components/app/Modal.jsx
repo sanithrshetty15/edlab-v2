@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CloseIcon } from "./AppIcons";
 import { AppButton } from "./Ui";
@@ -158,6 +158,7 @@ export function ConfirmDialog({
   destructive = false,
 }) {
   const confirmLockedRef = useRef(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
     if (!open) confirmLockedRef.current = false;
@@ -168,22 +169,25 @@ export function ConfirmDialog({
       throw new Error("This action is already running.");
     }
     confirmLockedRef.current = true;
+    setConfirmBusy(true);
     try {
       return await onConfirm?.();
     } catch (error) {
       confirmLockedRef.current = false;
+      setConfirmBusy(false);
       throw error;
     }
   };
 
   const finishConfirm = (result) => {
     confirmLockedRef.current = false;
+    setConfirmBusy(false);
     onConfirmed?.(result);
     if (onConfirmed) onClose?.();
   };
 
   const handleClose = () => {
-    if (loading) return;
+    if (loading || confirmBusy) return;
     onClose?.();
   };
 
@@ -191,13 +195,13 @@ export function ConfirmDialog({
     <Modal
       open={open}
       onClose={handleClose}
-      dismissible={!loading}
+      dismissible={!loading && !confirmBusy}
       title={title}
       description={description}
       size="sm"
       footer={
         <>
-          <AppButton variant="ghost" onClick={handleClose} disabled={loading}>
+          <AppButton variant="ghost" onClick={handleClose} disabled={loading || confirmBusy}>
             {cancelLabel}
           </AppButton>
           <ActionButton
