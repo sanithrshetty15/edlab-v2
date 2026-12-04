@@ -22,6 +22,7 @@ import {
   TextInput,
   ThreeDotLoader,
 } from "../components/app/Ui";
+import { ActionButton } from "../components/ui/action-button/ActionButton";
 import { navigate } from "../utils/router";
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -188,14 +189,43 @@ export default function LoginPage({ sessionError, expired = false }) {
     setResendSeconds(0);
   };
 
+  const signInMember = async () => {
+    const nextErrors = validateMember({ loginType, loginId, password });
+
+    setErrors(nextErrors);
+    setFormError(null);
+    setStatusMessage(null);
+    if (Object.keys(nextErrors).length) {
+      throw new Error("Check the highlighted fields and try again.");
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await auth.loginMember({
+        loginType,
+        loginId: loginId.trim(),
+        password,
+      });
+      if (result.mustChangePassword) {
+        navigate("/app/change-password", { replace: true });
+      } else {
+        navigate("/app/dashboard", { replace: true });
+      }
+      return result;
+    } catch (error) {
+      setFormError(error);
+      if (error?.status === 401) setPassword("");
+      throw error;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || mode === "member") return;
 
-    const nextErrors =
-      mode === "member"
-        ? validateMember({ loginType, loginId, password })
-        : validateAdmin({ email });
+    const nextErrors = validateAdmin({ email });
 
     setErrors(nextErrors);
     setFormError(null);
@@ -204,26 +234,11 @@ export default function LoginPage({ sessionError, expired = false }) {
 
     setSubmitting(true);
     try {
-      if (mode === "member") {
-        const result = await auth.loginMember({
-          loginType,
-          loginId: loginId.trim(),
-          password,
-        });
-        if (result.mustChangePassword) {
-          navigate("/app/change-password", { replace: true });
-        } else {
-          navigate("/app/dashboard", { replace: true });
-        }
-        return;
-      }
-
       const nextEmail = email.trim();
       const result = await auth.loginAdmin({ email: nextEmail });
       beginAdminOtp(result, nextEmail);
     } catch (error) {
       setFormError(error);
-      if (error?.status === 401) setPassword("");
     } finally {
       setSubmitting(false);
     }
@@ -563,16 +578,20 @@ export default function LoginPage({ sessionError, expired = false }) {
                       </span>
                     </div>
 
-                    <AppButton
+                    <ActionButton
                       type="submit"
                       size="lg"
+                      variant="filled"
                       className="login-submit"
-                      loading={submitting}
-                      disabled={submitting}
+                      idleLabel="Sign in"
+                      loadingLabel="Signing in"
+                      successLabel="Signed in"
+                      errorLabel="Try again"
+                      onAction={signInMember}
                     >
                       Sign in
                       <ArrowRightIcon className="h-4 w-4" />
-                    </AppButton>
+                    </ActionButton>
                   </>
                 ) : (
                   <>

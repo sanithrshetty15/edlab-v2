@@ -1,0 +1,88 @@
+/* Action Button tokens mapped to the Edwins Lab design system.
+   These are additive --ui-* variables only. Existing site tokens stay untouched. */
+
+:root,
+[data-theme="light"] {
+  --ui-bg: var(--color-edwins-neutral, #f4f5f0);
+  --ui-surface: var(--color-edwins-paper, #fbfcf8);
+  --ui-ink: var(--color-edwins-dark, #1c1c1c);
+  --ui-ink-2: color-mix(in srgb, var(--ui-ink) 68%, var(--ui-surface));
+  --ui-line: rgba(28, 28, 28, 0.16);
+  --ui-line-strong: rgba(28, 28, 28, 0.42);
+  --ui-focus: var(--color-maze-lime, #c5ff41);
+  --ui-accent: var(--color-maze-lime, #c5ff41);
+  --ui-on-accent: var(--color-edwins-dark, #1c1c1c);
+  --ui-fill: var(--ui-surface);
+  --ui-fill-2: color-mix(in srgb, var(--ui-ink) 4%, var(--ui-surface));
+  --ui-shadow: 0 0 0 1px rgb(0 0 0 / 0.03), 0 1px 2px rgb(0 0 0 / 0.06),
+    0 10px 20px -6px rgb(0 0 0 / 0.06);
+  --ui-shadow-f: drop-shadow(0 1px 1px rgb(0 0 0 / 0.06))
+    drop-shadow(0 3px 5px rgb(0 0 0 / 0.06));
+  --ui-ok: var(--lab-success, #2f8f45);
+  --ui-on-ok: #0b1a0d;
+  --ui-bad: var(--lab-danger, #c63b32);
+  --ui-on-bad: #210b09;
+
+  --ui-font: var(--font-poppins, "Poppins", sans-serif);
+  --ui-r: 0.7rem;
+  --ui-border: 1px;
+  --ui-h-sm: 1.95rem;
+  --ui-h-md: 2.4rem;
+  --ui-h-lg: 3.1rem;
+
+  --ui-fast: 140ms;
+  --ui-base: 220ms;
+  --ui-slow: 420ms;
+  --ui-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ui-spring: linear(
+    0,
+    0.076 4.5%,
+    0.247 9.1%,
+    0.446 13.6%,
+    0.634 18.2%,
+    0.789 22.7%,
+    0.905 27.3%,
+    0.982 31.8%,
+    1.028 36.4%,
+    1.049 40.9%,
+    1.054 45.5%,
+    1.05 50%,
+    1.04 54.5%,
+    1.029 59.1%,
+    1.019 63.6%,
+    1.011 68.2%,
+    1.005 72.7%,
+    1.001 77.3%,
+    0.998 81.8%,
+    0.997 86.4%,
+    0.997 90.9%,
+    0.997 95.5%,
+    1
+  );
+}
+
+/* Portal surfaces are dark even when the operating system is set to light. */
+body.app-mode,
+body.login-mode,
+body.password-mode,
+.lab-app,
+[data-theme="dark"],
+.dark {
+  --ui-bg: var(--lab-bg, #0f120e);
+  --ui-surface: var(--lab-surface, #181d16);
+  --ui-ink: var(--lab-text, #f2f5ed);
+  --ui-ink-2: var(--lab-text-soft, #c8cec0);
+  --ui-line: var(--lab-line, rgba(235, 244, 226, 0.1));
+  --ui-line-strong: var(--lab-line-strong, rgba(235, 244, 226, 0.17));
+  --ui-focus: var(--lab-accent, #c5ff41);
+  --ui-accent: var(--lab-accent, #c5ff41);
+  --ui-on-accent: #10140c;
+  --ui-fill: var(--lab-surface-2, #1e241c);
+  --ui-fill-2: var(--lab-surface-3, #252c22);
+  --ui-shadow: 0 9px 24px rgba(197, 255, 65, 0.12);
+  --ui-shadow-f: none;
+  --ui-ok: var(--lab-success, #8be89b);
+  --ui-on-ok: #0b1a0d;
+  --ui-bad: var(--lab-danger, #ff8278);
+  --ui-on-bad: #210b09;
+}

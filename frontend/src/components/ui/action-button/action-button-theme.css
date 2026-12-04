@@ -1,0 +1,92 @@
+/* Site integration for the Action Button.
+   Keeps the library's behaviour and maps its look to Edwins Lab buttons. */
+
+.ui-btn {
+  font-family: var(--ui-font);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  box-sizing: border-box;
+}
+
+.ui-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+.ui-btn[data-variant="bordered"] {
+  color: var(--ui-ink-2);
+}
+
+.ui-btn[data-variant="ghost"] {
+  background: transparent;
+  color: var(--ui-ink-2);
+  box-shadow: none;
+}
+
+.ui-btn[data-variant="ghost"] .ui-liquid {
+  display: none;
+}
+
+body.app-mode .ui-btn__sheen,
+body.login-mode .ui-btn__sheen,
+body.password-mode .ui-btn__sheen,
+.lab-app .ui-btn__sheen {
+  display: none;
+}
+
+.ui-btn[data-variant="ghost"] .ui-btn__bar {
+  background: color-mix(in srgb, var(--ui-ink) 14%, transparent);
+}
+
+@media (hover: hover) {
+  .ui-btn[data-variant="ghost"][data-state="idle"]:hover {
+    background: color-mix(in srgb, var(--ui-ink) 7%, transparent);
+    color: var(--ui-ink);
+  }
+}
+
+.ui-btn[data-variant="danger"] {
+  background: var(--ui-bad);
+  color: var(--ui-on-bad);
+  box-shadow: 0 9px 24px rgba(255, 130, 120, 0.14);
+}
+
+.ui-btn[data-variant="danger"][data-state="success"] {
+  background: var(--ui-ok);
+  color: var(--ui-on-ok);
+}
+
+.ui-btn[data-variant="danger"][data-state="error"] {
+  background: color-mix(in srgb, var(--ui-bad) 78%, #000);
+  color: #fff4f2;
+}
+
+@media (hover: hover) {
+  .ui-btn[data-variant="danger"][data-state="idle"]:hover {
+    background: color-mix(in srgb, var(--ui-bad) 84%, var(--ui-surface));
+  }
+}
+
+.ui-btn[data-gpu][data-variant="danger"] .ui-liquid {
+  color: var(--ui-bad);
+  outline-color: color-mix(in srgb, var(--ui-on-bad) 26%, var(--ui-bad));
+}
+
+.ui-btn[data-gpu][data-variant="danger"][data-state="success"] .ui-liquid {
+  color: var(--ui-ok);
+}
+
+.ui-btn[data-gpu][data-variant="danger"][data-state="error"] .ui-liquid {
+  color: color-mix(in srgb, var(--ui-bad) 78%, #000);
+}
+
+.ui-btn.login-submit {
+  width: 100%;
+}
+
+@media (pointer: coarse) {
+  .ui-btn {
+    min-height: 44px;
+  }
+}
