@@ -1,18 +1,44 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Container } from "../common";
 import { ArrowRight } from "../common/Icons";
 import { labGallery } from "../../content/exploreGallery";
 import { exploreGallery as copy } from "../../content/exploreContent";
-import { gsap } from "../../utils/animations";
-import { useMediaQuery, useReducedMotion } from "../../hooks/useMediaQuery";
+import { magneticSmear } from "../ui/magnetic-smear/magnetic-smear.js";
+import { useReducedMotion } from "../../hooks/useMediaQuery";
 import { useReveal } from "../../hooks/useReveal";
 import LabImage from "./LabImage";
+import "../ui/magnetic-smear/magnetic-smear.css";
 
 const label = (index) => String(index + 1).padStart(2, "0");
+const TOTAL = labGallery.length;
+const mod = (value) => ((value % TOTAL) + TOTAL) % TOTAL;
 
-/* Landscape cards: the ring radius is derived from the rendered card width. */
-const CARD_ASPECT = 16 / 9;
-const CARD_GAP = 1.12;
+const FONT_FACES = [
+  {
+    family: "Orbitron",
+    src: "https://fonts.gstatic.com/s/orbitron/v35/yMJMMIlzdpvBhQQL_SC3X9yhF25-T1nyKS6xpg.ttf",
+    weight: "500",
+    style: "normal",
+  },
+  {
+    family: "Orbitron",
+    src: "https://fonts.gstatic.com/s/orbitron/v35/yMJMMIlzdpvBhQQL_SC3X9yhF25-T1nyxSmxpg.ttf",
+    weight: "600",
+    style: "normal",
+  },
+  {
+    family: "Poppins",
+    src: "https://fonts.gstatic.com/s/poppins/v24/pxiEyp8kv8JHgFVrFJA.ttf",
+    weight: "400",
+    style: "normal",
+  },
+  {
+    family: "Poppins",
+    src: "https://fonts.gstatic.com/s/poppins/v24/pxiByp8kv8JHgFVrLGT9V1s.ttf",
+    weight: "500",
+    style: "normal",
+  },
+];
 
 function GalleryHeading() {
   return (
@@ -32,263 +58,207 @@ function GalleryHeading() {
   );
 }
 
-function RingCard({ item, index, decorative = false, priority = false }) {
+function GalleryMeta({ activeIndex }) {
+  const current = labGallery[activeIndex] ?? labGallery[0];
+  const progress = TOTAL > 1 ? activeIndex / (TOTAL - 1) : 1;
+
   return (
-    <figure
-      className="explore-ring-card"
-      data-ring-card
-      aria-hidden={decorative ? "true" : undefined}
-    >
-      <LabImage
-        src={item.src}
-        alt={item.alt}
-        index={index}
-        slotLabel={item.filename}
-        priority={priority}
-        fit="cover"
-        position={item.position}
-        surface={item.surface}
-      />
-      <figcaption className="explore-ring-card__label">
-        <span>{label(index)}</span>
-        <span>{item.title}</span>
-      </figcaption>
-    </figure>
+    <>
+      <div className="explore-gallery__caption-row">
+        <div className="explore-gallery__caption">
+          <div className="explore-gallery__caption-inner" key={current?.id}>
+            <span className="explore-gallery__caption-index">
+              Frame {label(activeIndex)} / {label(TOTAL - 1)}
+            </span>
+            <h3>{current?.title}</h3>
+            <p>{current?.caption}</p>
+          </div>
+        </div>
+
+        <div className="explore-gallery__aside">
+          <span className="explore-gallery__hint">
+            Use arrows or keys
+            <ArrowRight className="h-3.5 w-3.5" />
+          </span>
+          <span className="explore-gallery__counter">
+            <strong>{label(activeIndex)}</strong>
+            <span aria-hidden="true">/</span>
+            {label(TOTAL - 1)}
+          </span>
+        </div>
+      </div>
+
+      <div className="explore-gallery__progress" aria-hidden="true">
+        <span style={{ transform: `scaleX(${progress})` }} />
+      </div>
+    </>
+  );
+}
+
+function GalleryCard({ item, index, slot, onSelect, priority }) {
+  const interactive = slot !== "front";
+  return (
+    <div className="ui-mag" data-slot={slot} aria-hidden={interactive ? "true" : undefined}>
+      <div className="ui-mag__card explore-mag__card">
+        <img
+          src={item.src}
+          alt={item.alt}
+          loading={priority ? "eager" : "lazy"}
+          decoding="async"
+          draggable="false"
+          style={{
+            objectFit: item.fit || "cover",
+            objectPosition: item.position || "center",
+            background: item.surface === "light" ? "#f5f5f2" : "#101214",
+          }}
+        />
+        <div className="ui-mag__text explore-mag__text">
+          <div className="explore-mag__index">{label(index)}</div>
+          <div className="ui-mag__title explore-mag__title">{item.title}</div>
+          <div className="ui-mag__place explore-mag__place">{item.caption}</div>
+        </div>
+      </div>
+      {interactive && (
+        <button
+          type="button"
+          className="explore-mag__hit"
+          aria-label={`Show frame ${label(index)}: ${item.title}`}
+          tabIndex={-1}
+          onClick={onSelect}
+        />
+      )}
+    </div>
   );
 }
 
 function DesktopGallery() {
-  const sectionRef = useRef(null);
-  const sceneRef = useRef(null);
-  const pivotRef = useRef(null);
-  const ringRef = useRef(null);
-  const progressRef = useRef(null);
+  const rootRef = useRef(null);
+  const effectsRef = useRef([]);
+  const busyRef = useRef(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const count = labGallery.length;
-  const looping = count > 2;
-  const ringItems = looping
-    ? [labGallery[count - 1], ...labGallery, labGallery[0]]
-    : labGallery;
-  const ringOffset = looping ? 1 : 0;
 
   useLayoutEffect(() => {
-    const scene = sceneRef.current;
-    const pivot = pivotRef.current;
-    const ring = ringRef.current;
-    if (!scene || !pivot || !ring || count < 1) return undefined;
-
-    const layout = () => {
-      const rect = scene.getBoundingClientRect();
-      const stepDegrees = Math.min(30, 360 / count);
-      const stepRadians = (stepDegrees * Math.PI) / 180;
-      const heightBudget = Math.max(120, rect.height - 24);
-
-      let cardWidth = Math.min(
-        rect.width * 0.345,
-        heightBudget * CARD_ASPECT,
-        440,
-      );
-      cardWidth = Math.max(168, cardWidth);
-
-      /*
-       * Adjacent cards are stepRadians apart on the ring. For their centres to
-       * be at least CARD_GAP * cardWidth apart in 3D, the chord of that angle
-       * must satisfy 2 * r * sin(step / 2) >= cardWidth * CARD_GAP.
-       */
-      let radius =
-        count > 1
-          ? (cardWidth * CARD_GAP) / (2 * Math.sin(stepRadians / 2))
-          : 0;
-      const maxRadius = Math.max(rect.width * 0.86, 1);
-
-      if (count > 1 && radius > maxRadius) {
-        radius = maxRadius;
-        cardWidth = (radius * 2 * Math.sin(stepRadians / 2)) / CARD_GAP;
-      }
-
-      const cardHeight = cardWidth / CARD_ASPECT;
-      const chord = 2 * radius * Math.sin(stepRadians / 2);
-      const perspective = Math.round(
-        Math.min(2600, Math.max(1200, radius * 2.2)),
-      );
-
-      if (import.meta.env.DEV && count > 1 && chord + 0.5 < cardWidth * CARD_GAP) {
-        console.warn(
-          `[Gallery] Card centres are ${chord.toFixed(1)}px apart, expected at least ${(cardWidth * CARD_GAP).toFixed(1)}px.`,
-        );
-      }
-
-      scene.style.perspective = `${perspective}px`;
-      /* Centre the ring on the perspective plane so wide cards are not
-         pushed toward the camera and clipped by the stage. */
-      pivot.style.transform = `translateZ(${-radius.toFixed(2)}px)`;
-      scene.dataset.cardWidth = cardWidth.toFixed(1);
-      scene.dataset.cardHeight = cardHeight.toFixed(1);
-      scene.dataset.ringRadius = radius.toFixed(1);
-      scene.dataset.cardChord = chord.toFixed(1);
-      ring.style.setProperty("--card-w", `${cardWidth.toFixed(2)}px`);
-      ring.style.setProperty("--card-h", `${cardHeight.toFixed(2)}px`);
-
-      ring.querySelectorAll("[data-ring-card]").forEach((card, index) => {
-        const angle = (index - ringOffset) * stepDegrees;
-        card.style.transform = `rotateY(${angle}deg) translateZ(${radius.toFixed(2)}px)`;
-      });
-    };
-
-    let frame = 0;
-    const scheduleLayout = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(layout);
-    };
-
-    layout();
-    window.addEventListener("resize", scheduleLayout);
-    const resizeObserver = new ResizeObserver(scheduleLayout);
-    resizeObserver.observe(scene);
-
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const cards = [...root.querySelectorAll(".ui-mag__card")];
+    effectsRef.current = cards
+      .map((card) => magneticSmear(card, { fonts: FONT_FACES }))
+      .filter(Boolean);
+    Promise.all(
+      effectsRef.current.map((effect) => effect.capture().then(() => effect.watch(50))),
+    ).catch(() => {});
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", scheduleLayout);
-      resizeObserver.disconnect();
+      effectsRef.current.forEach((effect) => effect.stop());
+      effectsRef.current = [];
     };
-  }, [count, ringOffset]);
+  }, []);
 
-  useLayoutEffect(() => {
-    const section = sectionRef.current;
-    const ring = ringRef.current;
-    if (!section || !ring) return undefined;
+  useEffect(() => {
+    Promise.all(
+      effectsRef.current.map((effect) => effect.capture().then(() => effect.watch(50))),
+    ).catch(() => {});
+  }, [activeIndex]);
 
-    const stepDegrees = Math.min(30, 360 / count);
-    const spin = -stepDegrees * (count - 1);
+  const go = async (direction) => {
+    if (busyRef.current || TOTAL < 2) return;
+    busyRef.current = true;
+    const root = rootRef.current;
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const slots = [...root.querySelectorAll(".ui-mag")];
+    const map = {
+      next: { left: "right", front: "left", right: "front" },
+      prev: { left: "front", front: "right", right: "left" },
+    };
 
-    const ctx = gsap.context(() => {
-      gsap.from("[data-gallery-head] > *", {
-        autoAlpha: 0,
-        y: 22,
-        duration: 0.8,
-        stagger: 0.1,
-        ease: "power3.out",
-        scrollTrigger: {
-          trigger: section,
-          start: "top 82%",
-          once: true,
-        },
-      });
+    effectsRef.current.forEach((effect) => effect.watch(1000));
+    for (const slot of slots) {
+      const next = map[direction][slot.dataset.slot];
+      slot.toggleAttribute("data-wrap", slot.dataset.slot !== "front" && next !== "front");
+      slot.dataset.slot = next;
+    }
 
-      gsap.from("[data-ring-card]", {
-        autoAlpha: 0,
-        duration: 0.9,
-        stagger: 0.05,
-        ease: "power2.out",
-        scrollTrigger: {
-          trigger: section,
-          start: "top 68%",
-          once: true,
-        },
-      });
-
-      gsap.fromTo(
-        ring,
-        { rotationY: 0 },
-        {
-          rotationY: spin,
-          ease: "none",
-          scrollTrigger: {
-            trigger: section,
-            start: "top top",
-            end: () =>
-              `+=${window.innerHeight * Math.max(2.4, count * 0.55)}`,
-            pin: true,
-            scrub: 0.65,
-            anticipatePin: 1,
-            invalidateOnRefresh: true,
-            onUpdate: (self) => {
-              const next = Math.round(self.progress * (count - 1));
-              setActiveIndex((current) =>
-                current === next ? current : next,
-              );
-
-              if (progressRef.current) {
-                progressRef.current.style.transform = `scaleX(${self.progress})`;
-              }
-            },
+    const front = slots.find((slot) => slot.dataset.slot === "front");
+    if (!prefersReduced && front) {
+      await new Promise((resolve) => {
+        const timeout = window.setTimeout(resolve, 800);
+        front.addEventListener(
+          "transitionend",
+          (event) => {
+            if (event.target === front) {
+              window.clearTimeout(timeout);
+              resolve();
+            }
           },
-        },
-      );
-    }, section);
+          { once: true },
+        );
+      });
+    }
+    slots.forEach((slot) => slot.removeAttribute("data-wrap"));
 
-    return () => ctx.revert();
-  }, [count]);
+    setActiveIndex((current) => mod(current + (direction === "next" ? 1 : -1)));
+    busyRef.current = false;
+  };
 
-  const current = labGallery[activeIndex] ?? labGallery[0];
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "ArrowRight") go("next");
+      if (event.key === "ArrowLeft") go("prev");
+    };
+    root.addEventListener("keydown", onKeyDown);
+    return () => root.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const leftIndex = mod(activeIndex - 1);
+  const rightIndex = mod(activeIndex + 1);
+  const slots = [
+    { slot: "left", index: leftIndex, item: labGallery[leftIndex] },
+    { slot: "front", index: activeIndex, item: labGallery[activeIndex] ?? labGallery[0] },
+    { slot: "right", index: rightIndex, item: labGallery[rightIndex] },
+  ];
 
   return (
-    <section
-      ref={sectionRef}
-      id="gallery"
-      className="explore-gallery explore-gallery--pinned"
-      aria-labelledby="gallery-title"
-    >
+    <section id="gallery" className="explore-gallery explore-gallery--pinned" aria-labelledby="gallery-title">
       <div className="explore-gallery__ambient" aria-hidden="true" />
-
       <Container className="explore-gallery__body">
         <GalleryHeading />
-
-        <div className="explore-gallery__stage">
+        <div className="explore-gallery__stage explore-gallery__stage--mag">
           <div className="explore-gallery__stage-glow" aria-hidden="true" />
-          <div className="explore-carousel" ref={sceneRef}>
-            <div className="explore-carousel__pivot" ref={pivotRef}>
-              <div className="explore-carousel__ring" ref={ringRef}>
-                {ringItems.map((item, index) => {
-                  const photoIndex = (index - ringOffset + count) % count;
-                  return (
-                    <RingCard
-                      key={`${item.id}-${index}`}
-                      item={item}
-                      index={photoIndex}
-                      decorative={
-                        index < ringOffset || index >= ringOffset + count
-                      }
-                      priority={index === ringOffset}
-                    />
-                  );
-                })}
-              </div>
-            </div>
+          <div
+            ref={rootRef}
+            className="ui-mag-gallery explore-mag-gallery"
+            data-theme="dark"
+            data-view="gallery"
+            tabIndex={0}
+            aria-label="Lab gallery. Use arrow keys or the arrows to move between frames."
+          >
+            <button type="button" className="ui-mag__arrow" data-prev aria-label="Previous frame" onClick={() => go("prev")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14m-6-5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+
+            {slots.map(({ slot, index, item }) => (
+              <GalleryCard
+                key={slot}
+                item={item}
+                index={index}
+                slot={slot}
+                priority={slot === "front" || index === 0}
+                onSelect={() => go(slot === "left" ? "prev" : "next")}
+              />
+            ))}
+
+            <button type="button" className="ui-mag__arrow" data-next aria-label="Next frame" onClick={() => go("next")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14m-6-5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
           </div>
           <div className="explore-gallery__floor" aria-hidden="true" />
         </div>
-
-        <div className="explore-gallery__caption-row">
-          <div className="explore-gallery__caption">
-            <div
-              className="explore-gallery__caption-inner"
-              key={current?.id}
-            >
-              <span className="explore-gallery__caption-index">
-                Frame {label(activeIndex)} / {label(count - 1)}
-              </span>
-              <h3>{current?.title}</h3>
-              <p>{current?.caption}</p>
-            </div>
-          </div>
-
-          <div className="explore-gallery__aside">
-            <span className="explore-gallery__hint">
-              {copy.scrollHint}
-              <ArrowRight className="h-3.5 w-3.5" />
-            </span>
-            <span className="explore-gallery__counter">
-              <strong>{label(activeIndex)}</strong>
-              <span aria-hidden="true">/</span>
-              {label(count - 1)}
-            </span>
-          </div>
-        </div>
-
-        <div className="explore-gallery__progress" aria-hidden="true">
-          <span ref={progressRef} />
-        </div>
+        <GalleryMeta activeIndex={activeIndex} />
       </Container>
     </section>
   );
@@ -296,14 +266,8 @@ function DesktopGallery() {
 
 function MobileGallery() {
   const revealRef = useReveal({ start: "top 86%", y: 26 });
-
   return (
-    <section
-      ref={revealRef}
-      id="gallery"
-      className="explore-gallery explore-gallery--flow"
-      aria-labelledby="gallery-title"
-    >
+    <section ref={revealRef} id="gallery" className="explore-gallery explore-gallery--flow" aria-labelledby="gallery-title">
       <div className="explore-gallery__ambient" aria-hidden="true" />
       <Container>
         <GalleryHeading />
@@ -312,19 +276,9 @@ function MobileGallery() {
           {copy.mobileHint}
         </p>
       </Container>
-
-      <div
-        className="explore-mobile-track"
-        role="list"
-        aria-label="Edwins Lab gallery"
-      >
+      <div className="explore-mobile-track" role="list" aria-label="Edwins Lab gallery">
         {labGallery.map((item, index) => (
-          <article
-            key={item.id}
-            role="listitem"
-            className="explore-mobile-card"
-            data-reveal
-          >
+          <article key={item.id} role="listitem" className="explore-mobile-card" data-reveal>
             <div className="explore-mobile-card__media">
               <LabImage
                 src={item.src}
@@ -332,13 +286,11 @@ function MobileGallery() {
                 index={index}
                 slotLabel={item.filename}
                 priority={index === 0}
-                fit="cover"
+                fit={item.fit || "cover"}
                 position={item.position}
                 surface={item.surface}
               />
-              <span className="explore-mobile-card__number">
-                {label(index)}
-              </span>
+              <span className="explore-mobile-card__number">{label(index)}</span>
             </div>
             <div className="explore-mobile-card__copy">
               <h3>{item.title}</h3>
@@ -347,7 +299,6 @@ function MobileGallery() {
           </article>
         ))}
       </div>
-
       <Container>
         <p className="explore-gallery__image-note">{copy.imageNote}</p>
       </Container>
@@ -356,38 +307,64 @@ function MobileGallery() {
 }
 
 function StaticGallery() {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const current = labGallery[activeIndex] ?? labGallery[0];
+
+  useEffect(() => {
+    if (TOTAL < 2) return undefined;
+    const id = window.setInterval(() => {
+      setActiveIndex((value) => mod(value + 1));
+    }, 3200);
+    return () => window.clearInterval(id);
+  }, []);
+
   return (
-    <section
-      id="gallery"
-      className="explore-gallery explore-gallery--flow"
-      aria-labelledby="gallery-title"
-    >
+    <section id="gallery" className="explore-gallery explore-gallery--flow" aria-labelledby="gallery-title">
       <div className="explore-gallery__ambient" aria-hidden="true" />
       <Container>
         <GalleryHeading />
-        <div className="explore-static-grid">
+        <div className="explore-static-grid" style={{ gridTemplateColumns: "1fr" }}>
+          <figure className="explore-static-card">
+            <div className="explore-static-card__media" style={{ aspectRatio: "16 / 10" }}>
+              <LabImage
+                src={current.src}
+                alt={current.alt}
+                index={activeIndex}
+                slotLabel={current.filename}
+                priority
+                fit={current.fit || "cover"}
+                position={current.position}
+                surface={current.surface}
+              />
+              <span className="explore-mobile-card__number">{label(activeIndex)}</span>
+            </div>
+            <figcaption>
+              <h3>{current.title}</h3>
+              <p>{current.caption}</p>
+            </figcaption>
+          </figure>
+        </div>
+        <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem", flexWrap: "wrap" }}>
           {labGallery.map((item, index) => (
-            <figure key={item.id} className="explore-static-card">
-              <div className="explore-static-card__media">
-                <LabImage
-                  src={item.src}
-                  alt={item.alt}
-                  index={index}
-                  slotLabel={item.filename}
-                  priority={index < 2}
-                  fit="cover"
-                  position={item.position}
-                  surface={item.surface}
-                />
-                <span className="explore-mobile-card__number">
-                  {label(index)}
-                </span>
-              </div>
-              <figcaption>
-                <h3>{item.title}</h3>
-                <p>{item.caption}</p>
-              </figcaption>
-            </figure>
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveIndex(index)}
+              aria-label={`Show frame ${label(index)}`}
+              aria-pressed={index === activeIndex}
+              style={{
+                width: "2rem",
+                height: "2rem",
+                borderRadius: "999px",
+                border: "1px solid rgba(255,255,255,0.18)",
+                background: index === activeIndex ? "rgba(197,255,65,0.9)" : "transparent",
+                color: index === activeIndex ? "#1c1c1c" : "rgba(244,245,240,0.72)",
+                font: "600 0.55rem/1 Orbitron, sans-serif",
+                cursor: "pointer",
+              }}
+            >
+              {label(index)}
+            </button>
           ))}
         </div>
         <p className="explore-gallery__image-note">{copy.imageNote}</p>
@@ -397,16 +374,23 @@ function StaticGallery() {
 }
 
 export default function GallerySection() {
-  const isDesktop = useMediaQuery("(min-width: 768px)");
   const reducedMotion = useReducedMotion();
+  const isDesktop = typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
+  const [desktop, setDesktop] = useState(isDesktop);
 
-  if (labGallery.length < 2 || reducedMotion) {
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px)");
+    const update = () => setDesktop(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  if (labGallery.length < 2) return <StaticGallery />;
+
+  if (reducedMotion) {
     return <StaticGallery />;
   }
 
-  if (!isDesktop) {
-    return <MobileGallery />;
-  }
-
-  return <DesktopGallery />;
+  return desktop ? <DesktopGallery /> : <MobileGallery />;
 }
