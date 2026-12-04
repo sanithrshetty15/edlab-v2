@@ -1,4 +1,5 @@
-import { Container, Button } from "../components/common";
+import { Container } from "../components/common";
+import { ActionCta } from "../components/common/ActionCta";
 import { Mail } from "../components/common/Icons";
 import { InstagramIcon, LinkedInIcon, XIcon } from "../components/common/SocialIcons";
 import { useReveal } from "../hooks/useReveal";
@@ -38,15 +39,20 @@ export default function Footer() {
             <p className="mt-6 max-w-[46ch] text-[0.9375rem] leading-7 text-white/60 sm:text-base">
               {footer.ctaBody}
             </p>
-            <Button
+            <ActionCta
               href={`mailto:${site.email}`}
               variant="primary"
               size="lg"
               className="mt-9"
+              idleLabel="Write to the lab"
+              loadingLabel="Opening mail"
+              successLabel="Mail ready"
+              errorLabel="Retry"
+              successHoldMs={900}
             >
               <Mail className="h-4 w-4" />
               Write to the lab
-            </Button>
+            </ActionCta>
           </div>
 
           <div
@@ -73,12 +79,18 @@ export default function Footer() {
                 <ul className="mt-4 space-y-3">
                   {footerLinks.map((item) => (
                     <li key={item.label}>
-                      <a
+                      <ActionCta
                         href={item.href}
-                        className="footer-link text-sm text-white/70 transition-colors duration-300 hover:text-maze-lime"
+                        variant="footer"
+                        size="sm"
+                        className="footer-link"
+                        idleLabel={item.label}
+                        loadingLabel="Open"
+                        successLabel="Done"
+                        errorLabel="Retry"
                       >
                         {item.label}
-                      </a>
+                      </ActionCta>
                     </li>
                   ))}
                 </ul>
@@ -118,20 +130,33 @@ export default function Footer() {
                 </ul>
                 <ul className="mt-5 space-y-3">
                   <li>
-                    <a
+                    <ActionCta
                       href={`mailto:${site.email}`}
-                      className="footer-link text-sm text-white/70 transition-colors duration-300 hover:text-maze-lime"
+                      variant="footer"
+                      size="sm"
+                      className="footer-link"
+                      idleLabel={site.email}
+                      loadingLabel="Opening mail"
+                      successLabel="Mail ready"
+                      errorLabel="Retry"
+                      successHoldMs={900}
                     >
                       {site.email}
-                    </a>
+                    </ActionCta>
                   </li>
                   <li>
-                    <a
+                    <ActionCta
                       href="#top"
-                      className="footer-link text-sm text-white/70 transition-colors duration-300 hover:text-maze-lime"
+                      variant="footer"
+                      size="sm"
+                      className="footer-link"
+                      idleLabel="Back to top"
+                      loadingLabel="Open"
+                      successLabel="Done"
+                      errorLabel="Retry"
                     >
                       Back to top
-                    </a>
+                    </ActionCta>
                   </li>
                 </ul>
               </div>

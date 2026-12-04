@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
-import { Container, Button } from "../components/common";
+import { Container } from "../components/common";
+import { ActionCta } from "../components/common/ActionCta";
 import { ArrowDown, ArrowRight, ArrowUpRight } from "../components/common/Icons";
 import TuxStage from "../components/tux/TuxStage";
 import { hero } from "../content/labContent";
 import { gsap, SITE_REVEAL_EVENT } from "../utils/animations";
 import { prefersReducedMotion } from "../utils/reducedMotion";
-import { navigate } from "../utils/router";
 
 export default function Hero() {
   const sectionRef = useRef(null);
@@ -186,38 +186,34 @@ export default function Hero() {
               </p>
 
               <div className="hero__actions" data-hero-actions>
-                <Button
+                <ActionCta
                   href={hero.primaryCta.href}
                   variant="primary"
                   size="lg"
                   className="hero__cta hero__cta--primary"
-                  onClick={(event) => {
-                    if (
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    ) {
-                      return;
-                    }
-                    event.preventDefault();
-                    navigate(hero.primaryCta.href);
-                  }}
+                  idleLabel={hero.primaryCta.label}
+                  loadingLabel="Opening"
+                  successLabel="Ready"
+                  errorLabel="Retry"
                 >
                   <span className="hero__play" aria-hidden="true">
                     <ArrowRight className="hero__play-icon" />
                   </span>
                   {hero.primaryCta.label}
-                </Button>
-                <Button
+                </ActionCta>
+                <ActionCta
                   href={hero.secondaryCta.href}
                   variant="outline"
                   size="lg"
                   className="hero__cta hero__cta--secondary"
+                  idleLabel={hero.secondaryCta.label}
+                  loadingLabel="Scrolling"
+                  successLabel="Arrived"
+                  errorLabel="Retry"
                 >
                   {hero.secondaryCta.label}
                   <ArrowUpRight className="hero__cta-arrow" />
-                </Button>
+                </ActionCta>
               </div>
 
               <ul className="hero__chips">
@@ -239,13 +235,22 @@ export default function Hero() {
         </div>
 
         <div className="hero__footer" data-hero-foot>
-          <a href="#about" className="hero__scroll group">
+          <ActionCta
+            href="#about"
+            variant="scroll"
+            size="sm"
+            className="hero__scroll group"
+            idleLabel="Scroll to explore"
+            loadingLabel="Scrolling"
+            successLabel="Arrived"
+            errorLabel="Retry"
+          >
             <span className="hero__scroll-line" aria-hidden="true">
               <span />
             </span>
             <span>Scroll to explore</span>
             <ArrowDown className="hero__scroll-arrow" />
-          </a>
+          </ActionCta>
           <p className="hero__meta">Edwins Lab / Open source practice</p>
         </div>
       </Container>

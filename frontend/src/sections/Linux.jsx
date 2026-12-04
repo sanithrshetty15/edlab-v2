@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Container, SectionHeading } from "../components/common";
+import { ActionCta } from "../components/common/ActionCta";
 import { ArrowUpRight, Sparkle, Terminal } from "../components/common/Icons";
 import TuxArtwork from "../components/tux/TuxArtwork";
 import { useReveal } from "../hooks/useReveal";
@@ -183,13 +184,19 @@ export default function Linux() {
           className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-white/12 pt-6 font-orbitron text-[0.625rem] font-medium uppercase tracking-[0.18em] text-white/55 sm:mt-20"
         >
           <span>Linux / Open source / Practice</span>
-          <a
+          <ActionCta
             href="#testimonials"
-            className="group inline-flex items-center gap-2 text-white/65 transition-colors hover:text-maze-lime"
+            variant="text"
+            size="sm"
+            className="group"
+            idleLabel="Next: voices"
+            loadingLabel="Scrolling"
+            successLabel="Arrived"
+            errorLabel="Retry"
           >
             Next: voices
             <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-          </a>
+          </ActionCta>
         </div>
       </Container>
     </section>

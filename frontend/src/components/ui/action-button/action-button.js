@@ -134,14 +134,13 @@ export function liveButton(button, options = {}) {
   const still = () =>
     matchMedia("(prefers-reduced-motion: reduce)").matches || !!button.closest('[data-motion="reduce"]');
 
-  // Split each label into letters, so they can roll one after another.
+  // Split each label into letters, so they can roll one after another. Text
+  // nested inside label spans is included; icons and screen-reader text are not.
   const faces = [...button.querySelectorAll("[data-face]")];
   const original = new Map();
-  faces.forEach((face) => {
-    original.set(face, face.innerHTML);
-    let n = 0;
-    [...face.childNodes].forEach((node) => {
-      if (node.nodeType !== 3 || !node.textContent.trim()) return;
+  const splitLetters = (node, counter) => {
+    if (node.nodeType === 3) {
+      if (!node.textContent.trim()) return;
       const letters = document.createDocumentFragment();
       // Screen readers get the whole word once; the separate letters are hidden from them.
       const whole = document.createElement("span");
@@ -152,12 +151,21 @@ export function liveButton(button, options = {}) {
         const el = document.createElement("span");
         el.className = "ui-btn__ch";
         el.setAttribute("aria-hidden", "true");
-        el.style.setProperty("--i", n++);
+        el.style.setProperty("--i", counter.value++);
         el.textContent = ch;
         letters.append(el);
       }
       node.replaceWith(letters);
-    });
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    if (node.tagName.toLowerCase() === "svg" || node.classList.contains("ui-sr")) return;
+    [...node.childNodes].forEach((child) => splitLetters(child, counter));
+  };
+  faces.forEach((face) => {
+    original.set(face, face.innerHTML);
+    const counter = { value: 0 };
+    [...face.childNodes].forEach((node) => splitLetters(node, counter));
   });
   const faceFor = (state) => faces.find((f) => f.dataset.face === (state === "pending" ? "idle" : state));
 

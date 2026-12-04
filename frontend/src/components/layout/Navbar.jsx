@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import wordmark from "../../assets/images/edwins-lab-wordmark.png";
 import { navigation, site } from "../../content/labContent";
 import { Menu } from "../common/Icons";
+import { ActionCta } from "../common/ActionCta";
 import MenuOverlay from "./MenuOverlay";
-import { AppLink } from "../app/Link";
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -74,15 +74,18 @@ export default function Navbar() {
             {navigation.map((item) => {
               const isActive = activeSection === item.href.slice(1);
               return (
-                <a
+                <ActionCta
                   key={item.label}
                   href={item.href}
+                  variant="nav"
+                  size="sm"
+                  className="nav-link relative rounded-full"
+                  data-active={isActive ? "" : undefined}
                   aria-current={isActive ? "location" : undefined}
-                  className={`nav-link relative rounded-full px-3 py-2 text-sm font-medium transition-colors duration-300 ${
-                    isActive
-                      ? "text-edwins-dark"
-                      : "text-edwins-dark/65 hover:text-edwins-dark"
-                  }`}
+                  idleLabel={item.label}
+                  loadingLabel="Open"
+                  successLabel="Done"
+                  errorLabel="Retry"
                 >
                   {item.label}
                   <span
@@ -91,18 +94,23 @@ export default function Navbar() {
                     }`}
                     aria-hidden="true"
                   />
-                </a>
+                </ActionCta>
               );
             })}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <AppLink
-              to="/login"
-              className="inline-flex items-center rounded-full border border-edwins-dark/15 bg-white/70 px-3 py-2 text-[0.75rem] font-semibold text-edwins-dark transition-colors duration-300 hover:border-edwins-dark/30 hover:bg-white sm:px-4 sm:py-2.5 sm:text-[0.8125rem]"
+            <ActionCta
+              href="/login"
+              variant="signin"
+              size="sm"
+              idleLabel="Sign in"
+              loadingLabel="Open"
+              successLabel="Done"
+              errorLabel="Retry"
             >
               Sign in
-            </AppLink>
+            </ActionCta>
             <button
               ref={menuButtonRef}
               type="button"

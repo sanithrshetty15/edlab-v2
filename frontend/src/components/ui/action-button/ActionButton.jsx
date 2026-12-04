@@ -12,6 +12,8 @@ const VARIANTS = {
 };
 
 export function ActionButton({
+  as,
+  href,
   variant = "filled",
   idleLabel,
   loadingLabel = "Working",
@@ -20,6 +22,8 @@ export function ActionButton({
   onAction,
   onSuccess,
   successHoldMs = 700,
+  spinnerDelay = 150,
+  minBusy = 500,
   disabled = false,
   type = "button",
   className = "",
@@ -64,7 +68,11 @@ export function ActionButton({
         pendingResultRef.current = { result };
         return result;
       },
-      { hold: Math.max(successHoldMs + 100, 900) },
+      {
+        spinnerDelay,
+        minBusy,
+        hold: Math.max(successHoldMs + 100, 900),
+      },
     );
     const disposeLive = liveButton(button);
 
@@ -97,16 +105,21 @@ export function ActionButton({
       disposeAction();
       button.removeAttribute("data-theme");
     };
-  }, [successHoldMs]);
+  }, [minBusy, spinnerDelay, successHoldMs]);
+
+  const Component = as || (href ? "a" : "button");
+  const isButton = Component === "button";
+  const componentProps = isButton
+    ? { type, disabled }
+    : { href, "aria-disabled": disabled || undefined };
 
   return (
-    <button
+    <Component
       ref={buttonRef}
-      type={type}
       className={`ui-btn ${className}`.trim()}
       data-variant={VARIANTS[variant] || VARIANTS.filled}
       data-size={size}
-      disabled={disabled}
+      {...componentProps}
       {...props}
     >
       <span className="ui-btn__face" data-face="idle">
@@ -121,7 +134,7 @@ export function ActionButton({
       <span className="ui-btn__face" data-face="error">
         {errorLabel}
       </span>
-    </button>
+    </Component>
   );
 }
 
