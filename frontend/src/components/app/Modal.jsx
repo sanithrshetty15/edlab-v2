@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { CloseIcon } from "./AppIcons";
 import { AppButton } from "./Ui";
+import { ActionButton } from "../ui/action-button/ActionButton";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -145,9 +146,13 @@ export function ConfirmDialog({
   open,
   onClose,
   onConfirm,
+  onConfirmed,
   title = "Are you sure?",
   description,
   confirmLabel = "Confirm",
+  confirmLoadingLabel = "Working",
+  confirmSuccessLabel = "Done",
+  confirmErrorLabel = "Try again",
   cancelLabel = "Cancel",
   loading = false,
   destructive = false,
@@ -155,13 +160,26 @@ export function ConfirmDialog({
   const confirmLockedRef = useRef(false);
 
   useEffect(() => {
-    if (!open || !loading) confirmLockedRef.current = false;
-  }, [open, loading]);
+    if (!open) confirmLockedRef.current = false;
+  }, [open]);
 
-  const handleConfirm = () => {
-    if (loading || confirmLockedRef.current) return;
+  const confirmAction = async () => {
+    if (confirmLockedRef.current) {
+      throw new Error("This action is already running.");
+    }
     confirmLockedRef.current = true;
-    onConfirm?.();
+    try {
+      return await onConfirm?.();
+    } catch (error) {
+      confirmLockedRef.current = false;
+      throw error;
+    }
+  };
+
+  const finishConfirm = (result) => {
+    confirmLockedRef.current = false;
+    onConfirmed?.(result);
+    if (onConfirmed) onClose?.();
   };
 
   const handleClose = () => {
@@ -182,13 +200,16 @@ export function ConfirmDialog({
           <AppButton variant="ghost" onClick={handleClose} disabled={loading}>
             {cancelLabel}
           </AppButton>
-          <AppButton
-            variant={destructive ? "danger" : "primary"}
-            onClick={handleConfirm}
-            loading={loading}
-          >
-            {confirmLabel}
-          </AppButton>
+          <ActionButton
+            type="button"
+            variant={destructive ? "danger" : "filled"}
+            idleLabel={confirmLabel}
+            loadingLabel={confirmLoadingLabel}
+            successLabel={confirmSuccessLabel}
+            errorLabel={confirmErrorLabel}
+            onAction={confirmAction}
+            onSuccess={finishConfirm}
+          />
         </>
       }
     >

@@ -31,6 +31,7 @@ export function ActionButton({
   const actionRef = useRef(onAction);
   const successRef = useRef(onSuccess);
   const successTimerRef = useRef(0);
+  const pendingResultRef = useRef(null);
 
   useEffect(() => {
     actionRef.current = onAction;
@@ -60,19 +61,38 @@ export function ActionButton({
       button,
       async (event) => {
         const result = await actionRef.current?.(event);
-        successTimerRef.current = window.setTimeout(() => {
-          successTimerRef.current = 0;
-          successRef.current?.(result);
-        }, successHoldMs);
+        pendingResultRef.current = { result };
         return result;
       },
       { hold: Math.max(successHoldMs + 100, 900) },
     );
     const disposeLive = liveButton(button);
 
+    const observer = new MutationObserver(() => {
+      const state = button.dataset.state;
+      if (state !== "success") {
+        window.clearTimeout(successTimerRef.current);
+        successTimerRef.current = 0;
+        if (state === "pending" || state === "loading" || state === "error") {
+          pendingResultRef.current = null;
+        }
+        return;
+      }
+      if (pendingResultRef.current === null || successTimerRef.current) return;
+      const { result } = pendingResultRef.current;
+      successTimerRef.current = window.setTimeout(() => {
+        successTimerRef.current = 0;
+        pendingResultRef.current = null;
+        successRef.current?.(result);
+      }, successHoldMs);
+    });
+    observer.observe(button, { attributes: true, attributeFilter: ["data-state"] });
+
     return () => {
+      observer.disconnect();
       window.clearTimeout(successTimerRef.current);
       successTimerRef.current = 0;
+      pendingResultRef.current = null;
       disposeLive();
       disposeAction();
       button.removeAttribute("data-theme");

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { attendanceTerminalsApi } from "../../../api/services";
 import { Alert, AppButton, Field, Select } from "../../../components/app/Ui";
+import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import {
   CheckIcon,
   FingerprintIcon,
@@ -190,7 +191,7 @@ function ScanStatus({ phase, scanIndex, scanOneDone, pollError }) {
   );
 }
 
-function FailureState({ session, timedOut, onRetry, retrying }) {
+function FailureState({ session, timedOut, onRetry, onRetrySuccess }) {
   const copy = failureCopy(session, timedOut);
   return (
     <div className="lab-scan__failure" role="alert">
@@ -199,9 +200,15 @@ function FailureState({ session, timedOut, onRetry, retrying }) {
       </span>
       <h3>{copy.title}</h3>
       <p>{copy.message}</p>
-      <AppButton variant="primary" onClick={onRetry} loading={retrying}>
-        Try again
-      </AppButton>
+      <ActionButton
+        variant="filled"
+        idleLabel="Try again"
+        loadingLabel="Resetting"
+        successLabel="Retrying"
+        errorLabel="Try again"
+        onAction={onRetry}
+        onSuccess={onRetrySuccess}
+      />
     </div>
   );
 }
@@ -217,7 +224,6 @@ export default function FingerprintEnrollmentPanel({
   const [terminalError, setTerminalError] = useState(null);
   const [selectedTerminalId, setSelectedTerminalId] = useState(null);
   const [session, setSession] = useState(null);
-  const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState(null);
   const [pollError, setPollError] = useState(null);
   const [timedOut, setTimedOut] = useState(false);
@@ -370,7 +376,6 @@ export default function FingerprintEnrollmentPanel({
     async (terminal) => {
       if (!terminal || creatingRef.current || createBlockedRef.current) return;
       creatingRef.current = true;
-      setCreating(true);
       setCreateError(null);
       try {
         const result = await attendanceTerminalsApi.startEnrollment(terminal.id, {
@@ -389,7 +394,6 @@ export default function FingerprintEnrollmentPanel({
         }
       } finally {
         creatingRef.current = false;
-        setCreating(false);
       }
     },
     [handleSession, member.id],
@@ -490,7 +494,7 @@ export default function FingerprintEnrollmentPanel({
     return () => window.clearTimeout(timer);
   }, [selectedTerminalId, session?.session_uid, session?.status, timedOut]);
 
-  const handleTryAgain = async () => {
+  const retryEnrollment = async () => {
     const current = sessionRef.current;
     if (current?.is_active && selectedTerminalId) {
       try {
@@ -502,6 +506,10 @@ export default function FingerprintEnrollmentPanel({
         // The create attempt below reports the real problem if it persists.
       }
     }
+    return true;
+  };
+
+  const finishRetryEnrollment = () => {
     setSession(null);
     sessionRef.current = null;
     sessionStatusRef.current = null;
@@ -621,8 +629,8 @@ export default function FingerprintEnrollmentPanel({
           <FailureState
             session={session}
             timedOut={timedOut}
-            onRetry={handleTryAgain}
-            retrying={creating}
+            onRetry={retryEnrollment}
+            onRetrySuccess={finishRetryEnrollment}
           />
         ) : (
           <>
