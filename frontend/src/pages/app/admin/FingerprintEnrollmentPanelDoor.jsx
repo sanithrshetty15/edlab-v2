@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { devicesApi, doorAccessApi } from "../../../api/services";
 import { Alert, AppButton, Badge } from "../../../components/app/Ui";
+import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import {
   CheckIcon,
   FingerprintIcon,
@@ -411,7 +412,7 @@ function EnrollmentStatus({ phase, pollError }) {
   );
 }
 
-function FailureState({ session, timedOut, pickupTimedOut, captureCount, onRetry, retrying }) {
+function FailureState({ session, timedOut, pickupTimedOut, captureCount, onRetry, onRetrySuccess }) {
   const copy = failureCopy({ session, timedOut, pickupTimedOut, captureCount });
   return (
     <div className="lab-door-enroll__failure" role="alert">
@@ -423,9 +424,15 @@ function FailureState({ session, timedOut, pickupTimedOut, captureCount, onRetry
       {session?.error_code && (
         <span className="lab-door-enroll__error-code">{session.error_code}</span>
       )}
-      <AppButton variant="primary" onClick={onRetry} loading={retrying}>
-        Try again
-      </AppButton>
+      <ActionButton
+        variant="filled"
+        idleLabel="Try again"
+        loadingLabel="Resetting"
+        successLabel="Retrying"
+        errorLabel="Try again"
+        onAction={onRetry}
+        onSuccess={onRetrySuccess}
+      />
     </div>
   );
 }
@@ -573,7 +580,6 @@ export default function FingerprintEnrollmentPanelDoor({
   const [statusChecked, setStatusChecked] = useState(false);
   const [statusError, setStatusError] = useState(null);
   const [statusNonce, setStatusNonce] = useState(0);
-  const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(null);
   const [startCompleted, setStartCompleted] = useState(false);
   const [pollError, setPollError] = useState(null);
@@ -823,7 +829,6 @@ export default function FingerprintEnrollmentPanelDoor({
     if (startingRef.current) return;
     startingRef.current = true;
     startAttemptedRef.current = true;
-    setStarting(true);
     setStartError(null);
     try {
       const result = await doorAccessApi.startEnrollment(member.id, {});
@@ -855,7 +860,6 @@ export default function FingerprintEnrollmentPanelDoor({
       }
     } finally {
       startingRef.current = false;
-      setStarting(false);
     }
   }, [handleSession, member.id]);
 
@@ -920,11 +924,19 @@ export default function FingerprintEnrollmentPanelDoor({
     return () => window.clearInterval(timer);
   }, [member.id, scanStartedAt, terminal, timedOut]);
 
-  const handleRetry = () => {
+  const retryEnrollment = async () => {
     const current = sessionRef.current;
     if (sessionIsActive(current)) {
-      doorAccessApi.cancelEnrollment(member.id).catch(() => {});
+      try {
+        await doorAccessApi.cancelEnrollment(member.id);
+      } catch {
+        // Retrying below reports the real problem if it persists.
+      }
     }
+    return true;
+  };
+
+  const finishRetryEnrollment = () => {
     window.clearTimeout(captureFlashTimerRef.current);
     setSession(null);
     sessionRef.current = null;
@@ -938,7 +950,6 @@ export default function FingerprintEnrollmentPanelDoor({
     setRemainingSeconds(SCAN_WINDOW_SECONDS);
     setStartError(null);
     setStartCompleted(false);
-    setStarting(false);
     captureCountRef.current = 0;
     waitingCountRef.current = 0;
     lastStatusRef.current = "";
@@ -1024,9 +1035,16 @@ export default function FingerprintEnrollmentPanelDoor({
           tone="danger"
           title="Could not start fingerprint enrollment"
           action={
-            <AppButton variant="outline" size="sm" onClick={handleRetry}>
-              Try again
-            </AppButton>
+            <ActionButton
+              variant="outline"
+              size="sm"
+              idleLabel="Try again"
+              loadingLabel="Resetting"
+              successLabel="Retrying"
+              errorLabel="Try again"
+              onAction={retryEnrollment}
+              onSuccess={finishRetryEnrollment}
+            />
           }
         >
           {startError.message}
@@ -1042,8 +1060,8 @@ export default function FingerprintEnrollmentPanelDoor({
               timedOut={timedOut}
               pickupTimedOut={pickupTimedOut}
               captureCount={captureCount}
-              onRetry={handleRetry}
-              retrying={starting}
+              onRetry={retryEnrollment}
+              onRetrySuccess={finishRetryEnrollment}
             />
           ) : (
             <>

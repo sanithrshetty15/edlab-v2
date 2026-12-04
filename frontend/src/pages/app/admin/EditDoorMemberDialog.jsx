@@ -9,6 +9,7 @@ import {
   TextInput,
 } from "../../../components/app/Ui";
 import { Modal } from "../../../components/app/Modal";
+import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 
 const YEAR_OPTIONS = ["", "1", "2", "3", "4"];
 
@@ -102,9 +103,13 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = (event) => {
     event.preventDefault();
-    if (savingRef.current || !validate()) return;
+  };
+
+  const saveChanges = async () => {
+    if (savingRef.current) throw new Error("Saving is already running.");
+    if (!validate()) throw new Error("Check the highlighted door member details.");
 
     savingRef.current = true;
     setSaving(true);
@@ -122,9 +127,7 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
         ...(existingSlot ? { existing_fingerprint_slot: existingSlot } : {}),
       };
       const result = await doorAccessApi.updateMember(member.id, payload);
-      const updated = extractMember(result) || { ...member, ...payload };
-      onSaved?.(updated);
-      onClose?.();
+      return extractMember(result) || { ...member, ...payload };
     } catch (error) {
       const mapped = mapUpdateError(error);
       if (mapped.fieldErrors) {
@@ -132,10 +135,17 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
       } else {
         setFormError(error);
       }
-    } finally {
       savingRef.current = false;
       setSaving(false);
+      throw error;
     }
+  };
+
+  const finishSaveChanges = (updated) => {
+    savingRef.current = false;
+    setSaving(false);
+    onSaved?.(updated);
+    onClose?.();
   };
 
   return (
@@ -151,9 +161,17 @@ export default function EditDoorMemberDialog({ member, onClose, onSaved }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <AppButton type="submit" form={`${baseId}-form`} variant="primary" loading={saving}>
-            Save changes
-          </AppButton>
+          <ActionButton
+            type="submit"
+            form={`${baseId}-form`}
+            variant="filled"
+            idleLabel="Save changes"
+            loadingLabel="Saving changes"
+            successLabel="Saved"
+            errorLabel="Try again"
+            onAction={saveChanges}
+            onSuccess={finishSaveChanges}
+          />
         </>
       }
     >
