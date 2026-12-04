@@ -19,6 +19,7 @@ export function ActionButton({
   errorLabel = "Try again",
   onAction,
   onSuccess,
+  successHoldMs = 700,
   disabled = false,
   type = "button",
   className = "",
@@ -29,6 +30,7 @@ export function ActionButton({
   const buttonRef = useRef(null);
   const actionRef = useRef(onAction);
   const successRef = useRef(onSuccess);
+  const successTimerRef = useRef(0);
 
   useEffect(() => {
     actionRef.current = onAction;
@@ -54,19 +56,28 @@ export function ActionButton({
 
     button.dataset.state = "idle";
 
-    const disposeAction = actionButton(button, async (event) => {
-      const result = await actionRef.current?.(event);
-      successRef.current?.(result);
-      return result;
-    });
+    const disposeAction = actionButton(
+      button,
+      async (event) => {
+        const result = await actionRef.current?.(event);
+        successTimerRef.current = window.setTimeout(() => {
+          successTimerRef.current = 0;
+          successRef.current?.(result);
+        }, successHoldMs);
+        return result;
+      },
+      { hold: Math.max(successHoldMs + 100, 900) },
+    );
     const disposeLive = liveButton(button);
 
     return () => {
+      window.clearTimeout(successTimerRef.current);
+      successTimerRef.current = 0;
       disposeLive();
       disposeAction();
       button.removeAttribute("data-theme");
     };
-  }, []);
+  }, [successHoldMs]);
 
   return (
     <button

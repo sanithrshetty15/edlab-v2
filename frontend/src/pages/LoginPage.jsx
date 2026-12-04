@@ -14,7 +14,6 @@ import {
 } from "../components/app/AppIcons";
 import {
   Alert,
-  AppButton,
   Field,
   PasswordField,
   SegmentedControl,
@@ -112,6 +111,9 @@ export default function LoginPage({ sessionError, expired = false }) {
   const [emailStatus, setEmailStatus] = useState("queued");
   const [resendSeconds, setResendSeconds] = useState(0);
   const googleCallbackHandled = useRef(false);
+  const pendingMemberSession = useRef(null);
+  const pendingAdminRequest = useRef(null);
+  const pendingAdminSession = useRef(null);
 
   useEffect(() => {
     if (!googleCallback || googleCallbackHandled.current) return;
@@ -201,75 +203,112 @@ export default function LoginPage({ sessionError, expired = false }) {
 
     setSubmitting(true);
     try {
-      const result = await auth.loginMember({
-        loginType,
-        loginId: loginId.trim(),
-        password,
-      });
+      const result = await auth.loginMember(
+        {
+          loginType,
+          loginId: loginId.trim(),
+          password,
+        },
+        { deferSession: true },
+      );
+      pendingMemberSession.current = result;
+      return result;
+    } catch (error) {
+      setFormError(error);
+      if (error?.status === 401) setPassword("");
+      setSubmitting(false);
+      throw error;
+    }
+  };
+
+  const finishMemberSignIn = async () => {
+    const pending = pendingMemberSession.current;
+    pendingMemberSession.current = null;
+    if (!pending?.commit) {
+      setSubmitting(false);
+      return;
+    }
+
+    try {
+      const result = await pending.commit();
+      if (!result?.user) {
+        throw new Error("The server did not complete the member session.");
+      }
       if (result.mustChangePassword) {
         navigate("/app/change-password", { replace: true });
       } else {
         navigate("/app/dashboard", { replace: true });
       }
-      return result;
     } catch (error) {
       setFormError(error);
-      if (error?.status === 401) setPassword("");
-      throw error;
-    } finally {
       setSubmitting(false);
     }
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    if (submitting || mode === "member") return;
-
+  const requestAdminCode = async () => {
     const nextErrors = validateAdmin({ email });
 
     setErrors(nextErrors);
     setFormError(null);
     setStatusMessage(null);
-    if (Object.keys(nextErrors).length) return;
+    if (Object.keys(nextErrors).length) {
+      throw new Error("Check the highlighted fields and try again.");
+    }
 
     setSubmitting(true);
     try {
       const nextEmail = email.trim();
       const result = await auth.loginAdmin({ email: nextEmail });
-      beginAdminOtp(result, nextEmail);
+      pendingAdminRequest.current = { result, email: nextEmail };
+      return result;
     } catch (error) {
       setFormError(error);
-    } finally {
       setSubmitting(false);
+      throw error;
     }
   };
 
+  const finishAdminCodeRequest = () => {
+    const pending = pendingAdminRequest.current;
+    pendingAdminRequest.current = null;
+    if (!pending) {
+      setSubmitting(false);
+      return;
+    }
+    beginAdminOtp(pending.result, pending.email);
+    setSubmitting(false);
+  };
+
   const resendOtp = async () => {
-    if (submitting || resendSeconds > 0) return;
+    if (submitting || resendSeconds > 0) {
+      throw new Error("The resend cooldown is still active.");
+    }
     setErrors({});
     setFormError(null);
     setStatusMessage(null);
     setSubmitting(true);
     try {
       const result = await auth.loginAdmin({ email: email.trim() });
-      setEmailStatus(result?.emailStatus || "queued");
-      setResendSeconds(RESEND_COOLDOWN_SECONDS);
-      setStatusMessage("A new verification code was queued for delivery.");
+      return result;
     } catch (error) {
       setFormError(error);
-    } finally {
       setSubmitting(false);
+      throw error;
     }
   };
 
-  const handleOtpSubmit = async (event) => {
-    event.preventDefault();
-    if (submitting) return;
+  const finishOtpResend = (result) => {
+    setEmailStatus(result?.emailStatus || "queued");
+    setResendSeconds(RESEND_COOLDOWN_SECONDS);
+    setStatusMessage("A new verification code was queued for delivery.");
+    setSubmitting(false);
+  };
 
+  const verifyAdminCode = async () => {
     const code = otp.trim();
     if (!/^\d{4}$/.test(code)) {
       setErrors({ otp: "Enter the 4-digit code from your email." });
-      return;
+      throw new Error("Enter the 4-digit code from your email.");
     }
 
     setErrors({});
@@ -277,7 +316,29 @@ export default function LoginPage({ sessionError, expired = false }) {
     setStatusMessage(null);
     setSubmitting(true);
     try {
-      const result = await auth.verifyAndCompleteAdminLogin(code);
+      const result = await auth.verifyAndCompleteAdminLogin(code, {
+        deferSession: true,
+      });
+      pendingAdminSession.current = result;
+      return result;
+    } catch (error) {
+      setFormError(error);
+      if (error?.status === 401) setOtp("");
+      setSubmitting(false);
+      throw error;
+    }
+  };
+
+  const finishAdminSignIn = async () => {
+    const pending = pendingAdminSession.current;
+    pendingAdminSession.current = null;
+    if (!pending?.commit) {
+      setSubmitting(false);
+      return;
+    }
+
+    try {
+      const result = await pending.commit();
       if (!result?.user) {
         throw new Error("The server did not complete the admin session.");
       }
@@ -288,10 +349,12 @@ export default function LoginPage({ sessionError, expired = false }) {
       }
     } catch (error) {
       setFormError(error);
-      if (error?.status === 401) setOtp("");
-    } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
   };
 
   const emailDeliveryCopy =
@@ -367,7 +430,7 @@ export default function LoginPage({ sessionError, expired = false }) {
                 </Alert>
               )}
 
-              <form className="login-form" onSubmit={handleOtpSubmit} noValidate>
+              <form className="login-form" onSubmit={handleSubmit} noValidate>
                 <Field
                   label="4-digit verification code"
                   htmlFor="admin-otp"
@@ -410,16 +473,21 @@ export default function LoginPage({ sessionError, expired = false }) {
                   </span>
                 </div>
 
-                <AppButton
+                <ActionButton
                   type="submit"
                   size="lg"
+                  variant="filled"
                   className="login-submit"
-                  loading={submitting}
-                  disabled={submitting}
+                  idleLabel="Verify and sign in"
+                  loadingLabel="Verifying"
+                  successLabel="Signed in"
+                  errorLabel="Try again"
+                  onAction={verifyAdminCode}
+                  onSuccess={finishAdminSignIn}
                 >
                   Verify and sign in
                   <ArrowRightIcon className="h-4 w-4" />
-                </AppButton>
+                </ActionButton>
 
                 <div className="login-otp-actions">
                   <p className="login-help">
@@ -429,14 +497,18 @@ export default function LoginPage({ sessionError, expired = false }) {
                         Resend available in {formatCountdown(resendSeconds)}
                       </span>
                     ) : (
-                      <button
+                      <ActionButton
                         type="button"
-                        className="login-resend-button"
-                        onClick={resendOtp}
-                        disabled={submitting}
-                      >
-                        Resend code
-                      </button>
+                        variant="ghost"
+                        size="sm"
+                        className="login-resend-action"
+                        idleLabel="Resend code"
+                        loadingLabel="Resending"
+                        successLabel="Sent"
+                        errorLabel="Try again"
+                        onAction={resendOtp}
+                        onSuccess={finishOtpResend}
+                      />
                     )}
                   </p>
                   <button
@@ -588,6 +660,7 @@ export default function LoginPage({ sessionError, expired = false }) {
                       successLabel="Signed in"
                       errorLabel="Try again"
                       onAction={signInMember}
+                      onSuccess={finishMemberSignIn}
                     >
                       Sign in
                       <ArrowRightIcon className="h-4 w-4" />
@@ -630,16 +703,21 @@ export default function LoginPage({ sessionError, expired = false }) {
                       </span>
                     </div>
 
-                    <AppButton
+                    <ActionButton
                       type="submit"
                       size="lg"
+                      variant="filled"
                       className="login-submit"
-                      loading={submitting}
-                      disabled={submitting}
+                      idleLabel="Send verification code"
+                      loadingLabel="Sending"
+                      successLabel="Sent"
+                      errorLabel="Try again"
+                      onAction={requestAdminCode}
+                      onSuccess={finishAdminCodeRequest}
                     >
                       Send verification code
                       <ArrowRightIcon className="h-4 w-4" />
-                    </AppButton>
+                    </ActionButton>
 
                     {isApiConfigured() && (
                       <div className="login-alternate-auth">

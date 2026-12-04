@@ -90,3 +90,57 @@ body.password-mode .ui-btn__sheen,
     min-height: 44px;
   }
 }
+
+/* Inline text action, used for resend-code links. */
+.ui-btn.login-resend-action {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--lab-accent, var(--ui-accent));
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ui-btn.login-resend-action[data-size="sm"] {
+  height: auto;
+  padding: 0;
+  font-size: 0.84rem;
+}
+
+.ui-btn.login-resend-action:hover {
+  color: var(--lab-text, var(--ui-ink));
+}
+
+.ui-btn.login-resend-action[data-state="loading"] {
+  color: var(--lab-accent, var(--ui-accent));
+}
+
+.ui-btn.login-resend-action[data-state="success"] {
+  color: var(--lab-success, var(--ui-ok));
+}
+
+.ui-btn.login-resend-action[data-state="error"] {
+  color: var(--lab-danger, var(--ui-bad));
+}
+
+.ui-btn.login-resend-action .ui-liquid,
+.ui-btn.login-resend-action .ui-btn__bar,
+.ui-btn.login-resend-action .ui-btn__sheen,
+.ui-btn.login-resend-action .ui-btn__echo {
+  display: none;
+}
+
+.ui-btn.password-page__signout-action {
+  height: auto;
+  min-height: 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 600;
+}

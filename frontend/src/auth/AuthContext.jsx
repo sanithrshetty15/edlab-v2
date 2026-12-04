@@ -139,11 +139,20 @@ export function AuthProvider({ children }) {
   }, []);
 
   const loginMember = useCallback(
-    async (credentials) => {
+    async (credentials, options = {}) => {
       const data = await authApi.memberLogin(credentials);
       const fallbackUser = data?.user
         ? { ...data.user, role: data.user.role || "member" }
         : { role: "member", email: "" };
+
+      if (options.deferSession) {
+        return {
+          user: fallbackUser,
+          mustChangePassword: Boolean(data.must_change_password),
+          commit: () => completeLogin(data, fallbackUser),
+        };
+      }
+
       return completeLogin(data, fallbackUser);
     },
     [completeLogin],
@@ -178,7 +187,7 @@ export function AuthProvider({ children }) {
   );
 
   const verifyAndCompleteAdminLogin = useCallback(
-    async (otpCode) => {
+    async (otpCode, options = {}) => {
       const code = String(otpCode ?? "").trim();
       if (!/^\d{4}$/.test(code)) throw new Error("Enter the 4-digit verification code.");
 
@@ -194,6 +203,14 @@ export function AuthProvider({ children }) {
             admin: data.admin,
           }
         : { role: "admin", email: state.pendingAdminOtp?.email || "" };
+
+      if (options.deferSession) {
+        return {
+          user: fallbackUser,
+          mustChangePassword: Boolean(data.must_change_password),
+          commit: () => completeLogin(data, fallbackUser),
+        };
+      }
 
       return completeLogin(data, fallbackUser);
     },
