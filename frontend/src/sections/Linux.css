@@ -1,0 +1,12 @@
+/* Linux section video player styling */
+.video-player {
+  border-radius: 50%;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  transform: scale(1);
+  transition: transform 0.2s ease;
+}
+
+.video-player:hover {
+  transform: translateY(-1px) scale(1.02);
+  transition: transform 0.2s ease;
+}

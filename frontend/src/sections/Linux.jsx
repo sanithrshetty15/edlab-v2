@@ -6,6 +6,7 @@ import { useReveal } from "../hooks/useReveal";
 import { useParallax } from "../hooks/useParallax";
 import { useReducedMotion } from "../hooks/useMediaQuery";
 import { linux } from "../content/labContent";
+import "./Linux.css";
 
 export default function Linux() {
   const reducedMotion = useReducedMotion();
@@ -80,23 +81,6 @@ export default function Linux() {
       }
     };
   }, [reducedMotion]);
-
-  useEffect(() => {
-    const video = document.querySelector(".video-player");
-    if (!video) return;
-
-    video.addEventListener("ended", () => {
-      video.currentTime = 0;
-      video.play();
-    });
-
-    return () => {
-      video.removeEventListener("ended", () => {
-        video.currentTime = 0;
-        video.play();
-      });
-    };
-  }, []);
 
   return (
     <section
@@ -214,7 +198,7 @@ export default function Linux() {
                   loop
                   playsInline
                   preload="metadata"
-                  className="video-player rounded-2xl drop-shadow-2xl transform hover:translate-y-1 hover:scale-[1.02] transition-transform"
+                  className="video-player"
                   poster="/media/poster_long.jpg"
                   aria-label="Edwins Lab Linux video"
                 >
