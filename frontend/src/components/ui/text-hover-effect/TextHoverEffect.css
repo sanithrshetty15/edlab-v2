@@ -1,0 +1,54 @@
+/* ---------- Text Hover Effect ---------- */
+.text-hover-effect {
+  display: inline-block;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.text-hover-effect text {
+  font-family: "Orbitron", sans-serif;
+  stroke-width: 3;
+  stroke: url(#txtGrad);
+  fill: none;
+  stroke-linecap: round;
+}
+
+/* The text class gets mask-image from CSS */
+.text-hover-text {
+  mask-image: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), white, black);
+  -webkit-mask-image: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), white, black);
+  cursor: default;
+}
+
+/* Stroke draw-in animation (loaded via JS, skipped in reduced motion) */
+.text-hover-text.draw-in {
+  stroke-dasharray: 100% 100%;
+  stroke-dashoffset: 100%;
+}
+
+.text-hover-text.draw-in[stroke-dashoffset="0"] {
+  stroke-dashoffset: 0;
+}
+
+/* Hover: increase stroke width for faint outline effect */
+.text-hover-effect:hover .text-hover-text {
+  stroke-width: 4;
+}
+
+/* Active state */
+.text-hover-effect:active .text-hover-text {
+  stroke-width: 2;
+}
+
+/* Reduced motion: no animation, static */
+@media (prefers-reduced-motion: reduce) {
+  .text-hover-text {
+    transition: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+
+  .text-hover-effect {
+    --mx: 50% !important;
+    --my: 50% !important;
+  }
+}
