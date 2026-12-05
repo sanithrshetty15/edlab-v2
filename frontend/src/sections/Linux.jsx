@@ -49,19 +49,33 @@ export default function Linux() {
     const video = document.querySelector(".video-player");
     if (!video) return;
 
-    if (reducedMotion) {
-      video.pause();
-      video.style.opacity = "1";
-    } else {
-      video.play();
-    }
+    const checkAndPlay = () => {
+      if (video && document.contains(video)) {
+        if (reducedMotion) {
+          video.pause();
+          video.style.opacity = "1";
+        } else {
+          video.play().catch(() => {
+            // play() was interrupted (e.g., media removed from DOM)
+          });
+        }
+      }
+    };
+
+    checkAndPlay();
 
     const handleIntersection = (entries) => {
       const [entry] = entries;
-      if (entry.isIntersecting) {
-        video.play();
-      } else {
-        video.pause();
+      if (!entry.isIntersecting) {
+        if (video && document.contains(video)) {
+          video.pause();
+        }
+        return;
+      }
+      if (video && document.contains(video)) {
+        video.play().catch(() => {
+          // play() was interrupted (e.g., media removed from DOM)
+        });
       }
     };
 
@@ -70,7 +84,7 @@ export default function Linux() {
       observer = new IntersectionObserver(handleIntersection, {
         rootMargin: "0px 0px -20% 0px",
       });
-      if (video) {
+      if (video && document.contains(video)) {
         observer.observe(video);
       }
     }

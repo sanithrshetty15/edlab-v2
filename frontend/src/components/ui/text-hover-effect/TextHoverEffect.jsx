@@ -11,6 +11,26 @@ export function TextHoverEffect() {
     const text = svgRef.current?.querySelector("text");
     if (!text) return;
 
+    // Ensure text element is ready
+    if (!text.getTotalLength) {
+      // Retry after next render cycle
+      const retry = () => {
+        const t = svgRef.current?.querySelector("text");
+        if (t && t.getTotalLength) {
+          const totalLength = t.getTotalLength();
+          t.style.strokeDasharray = `${totalLength} ${totalLength}`;
+          if (!prefersReducedMotion) {
+            t.style.transition = `stroke-dashoffset 1s cubic-bezier(0.4, 0, 0.2, 1)`;
+            t.style.strokeDashoffset = 0;
+          }
+        } else {
+          setTimeout(retry, 100);
+        }
+      };
+      retry();
+      return;
+    }
+
     const totalLength = text.getTotalLength();
     text.style.strokeDasharray = `${totalLength} ${totalLength}`;
 
