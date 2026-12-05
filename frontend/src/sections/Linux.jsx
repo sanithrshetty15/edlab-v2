@@ -1,13 +1,14 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { Container, SectionHeading } from "../components/common";
 import { ActionCta } from "../components/common/ActionCta";
 import { ArrowUpRight, Sparkle, Terminal } from "../components/common/Icons";
-import TuxArtwork from "../components/tux/TuxArtwork";
 import { useReveal } from "../hooks/useReveal";
 import { useParallax } from "../hooks/useParallax";
+import { useReducedMotion } from "../hooks/useMediaQuery";
 import { linux } from "../content/labContent";
 
 export default function Linux() {
+  const reducedMotion = useReducedMotion();
   const revealRef = useReveal();
   const stageRef = useParallax({ distance: 26, triggerRef: revealRef });
   const [activeId, setActiveId] = useState(linux.topics[0].id);
@@ -26,7 +27,6 @@ export default function Linux() {
   const onTabKeyDown = (event) => {
     const keys = ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"];
     if (!keys.includes(event.key)) return;
-    event.preventDefault();
 
     if (event.key === "Home") {
       selectTab(0);
@@ -43,6 +43,60 @@ export default function Linux() {
       (activeIndex + direction + linux.topics.length) % linux.topics.length;
     selectTab(nextIndex);
   };
+
+  useEffect(() => {
+    const video = document.querySelector(".video-player");
+    if (!video) return;
+
+    if (reducedMotion) {
+      video.pause();
+      video.style.opacity = "1";
+    } else {
+      video.play();
+    }
+
+    const handleIntersection = (entries) => {
+      const [entry] = entries;
+      if (entry.isIntersecting) {
+        video.play();
+      } else {
+        video.pause();
+      }
+    };
+
+    let observer;
+    if (typeof window !== "undefined") {
+      observer = new IntersectionObserver(handleIntersection, {
+        rootMargin: "0px 0px -20% 0px",
+      });
+      if (video) {
+        observer.observe(video);
+      }
+    }
+
+    return () => {
+      if (observer) {
+        observer.disconnect();
+      }
+    };
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    const video = document.querySelector(".video-player");
+    if (!video) return;
+
+    video.addEventListener("ended", () => {
+      video.currentTime = 0;
+      video.play();
+    });
+
+    return () => {
+      video.removeEventListener("ended", () => {
+        video.currentTime = 0;
+        video.play();
+      });
+    };
+  }, []);
 
   return (
     <section
@@ -154,16 +208,30 @@ export default function Linux() {
                 <div className="linux-stage__ring linux-stage__ring--small" aria-hidden="true" />
                 <div className="linux-stage__dots" aria-hidden="true" />
 
-                <TuxArtwork
-                  className="relative z-10 mx-auto w-[78%] max-w-[400px] drop-shadow-[0_30px_50px_rgba(0,0,0,0.28)]"
-                  activePart={activeTopic.part}
-                  interactive
-                  title={`Classic Tux illustration, ${activeTopic.title.toLowerCase()} highlighted`}
-                />
+                <video
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  className="video-player rounded-2xl drop-shadow-2xl transform hover:translate-y-1 hover:scale-[1.02] transition-transform"
+                  poster="/media/poster_long.jpg"
+                  aria-label="Edwins Lab Linux video"
+                >
+                  <source
+                    src="/media/edwins-lab-hero-long-720p.mp4"
+                    type="video/mp4"
+                    media="(max-width: 639px)"
+                  />
+                  <source
+                    src="/media/edwins-lab-hero-long.mp4"
+                    type="video/mp4"
+                  />
+                </video>
 
                 <div className="linux-stage__label linux-stage__label--top">
                   <Sparkle className="h-3.5 w-3.5" />
-                  Tux
+                  LINUX
                 </div>
                 <div className="linux-stage__label linux-stage__label--bottom">
                   <Terminal className="h-3.5 w-3.5" />
