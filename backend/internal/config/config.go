@@ -90,10 +90,10 @@ func LoadConfig() (Config, error) {
 	}
 
 	switch cfg.MailProvider {
-	case "", "resend", "gmail_smtp", "gmail_api":
-	default:
-		return Config{}, fmt.Errorf("MAIL_PROVIDER must be one of resend, gmail_smtp, gmail_api")
-	}
+case "", "resend", "gmail_smtp", "gmail_api", "brevo":
+default:
+    return Config{}, fmt.Errorf("MAIL_PROVIDER must be one of resend, gmail_smtp, gmail_api, brevo")
+}
 	if cfg.MailProvider == "gmail_api" {
 		if cfg.GmailOAuthClientID == "" || cfg.GmailOAuthClientSecret == "" || cfg.GmailOAuthRedirectURL == "" {
 			return Config{}, fmt.Errorf("GMAIL_OAUTH_CLIENT_ID, GMAIL_OAUTH_CLIENT_SECRET and GMAIL_OAUTH_REDIRECT_URL must be set when MAIL_PROVIDER=gmail_api")
