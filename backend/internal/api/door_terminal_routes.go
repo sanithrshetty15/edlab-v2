@@ -21,6 +21,7 @@ func (s *Server) registerDoorTerminalRoutes(api *gin.RouterGroup) {
 	admin.Use(s.RequireAuth(), s.RequirePasswordChangeCompleted(), s.RequireAdmin())
 	admin.GET("/members", s.listDoorAccessMembers)
 	admin.POST("/members", s.createDoorAccessMember)
+	admin.POST("/members/copy-to-attendance", s.copyDoorMembersToAttendance)
 	admin.PATCH("/members/:id", s.updateDoorAccessMember)
 	admin.DELETE("/members/:id", s.deleteDoorAccessMember)
 	admin.GET("/members/:id/enrollment", s.doorEnrollmentStatus)

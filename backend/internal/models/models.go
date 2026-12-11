@@ -51,6 +51,7 @@ type Member struct {
 	DeletedAt          *time.Time     `json:"deleted_at,omitempty"`
 	CreatedAt          time.Time      `json:"created_at"`
 	UpdatedAt          time.Time      `json:"updated_at"`
+	DoorMemberID       *int64         `json:"door_member_id,omitempty"`
 
 	// EnrollmentStatus is populated by management serializers from the latest
 	// member enrollment session. It is not persisted on the members table.

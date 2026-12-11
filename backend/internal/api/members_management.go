@@ -12,7 +12,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/sanithrshetty15/edwinslab/backend/internal/models"
-	"github.com/sanithrshetty15/edwinslab/backend/internal/phone"
 )
 
 var (
@@ -155,228 +154,44 @@ func (s *Server) createMember(c *gin.Context) {
 		return
 	}
 
-	name := strings.TrimSpace(request.Name)
-	loginID := strings.TrimSpace(request.LoginID)
-	email := strings.ToLower(strings.TrimSpace(request.Email))
-	identifierType, usn, roll, identifierErrors := normalizeMemberIdentifier(
-		request.IdentifierType,
-		request.USN,
-		request.RollNumber,
-	)
-	branch := strings.TrimSpace(request.Branch)
-	section := strings.TrimSpace(request.Section)
-	normalized := ""
-	if strings.TrimSpace(request.Phone) != "" {
-		normalized = phone.Normalize(request.Phone)
-	}
-	password := request.Password
-	academicYear := request.AcademicYear
-
-	validationErrors := append([]string{}, identifierErrors...)
-	if name == "" {
-		validationErrors = append(validationErrors, "Name is required")
-	}
-	if academicYear < 1 || academicYear > 4 {
-		validationErrors = append(validationErrors, "Academic year must be between 1 and 4")
-	}
-	if branch == "" {
-		validationErrors = append(validationErrors, "Branch is required")
-	}
-	if section == "" {
-		validationErrors = append(validationErrors, "Section is required")
-	}
-	if email != "" && !isGmailAddress(email) {
-		validationErrors = append(validationErrors, "Please provide a valid Gmail address ending in @gmail.com")
-	}
-	if loginID == "" {
-		if identifierType == "roll_number" {
-			loginID = roll
-		} else {
-			loginID = usn
-		}
-	}
-	if loginID == "" {
-		validationErrors = append(validationErrors, "Login ID is required")
-	} else if !loginIDPattern.MatchString(loginID) {
-		validationErrors = append(validationErrors, "Login ID can only contain letters, numbers, dots, and hyphens")
-	}
-	if normalized != "" && (!phone.IsValid(normalized) || !memberPhoneExpr.MatchString(normalized)) {
-		validationErrors = append(validationErrors, "Please provide a valid phone number")
-	}
-	if password != "" && len(password) < 8 {
-		validationErrors = append(validationErrors, "Password must be at least 8 characters")
-	}
-	if request.PasswordConfirmation != "" && request.PasswordConfirmation != password {
-		validationErrors = append(validationErrors, "Password confirmation does not match")
-	}
-	if len(validationErrors) > 0 {
-		failValidation(c, strings.Join(validationErrors, ", "), validationErrors)
-		return
-	}
-	if password == "" {
-		generatedPassword, err := generateTemporaryMemberPassword()
-		if err != nil {
-			s.Log.Error("temporary member password generation failed", "error", err)
-			fail(c, http.StatusInternalServerError, "Unable to create member")
-			return
-		}
-		password = generatedPassword
-	}
-
-	ctx := c.Request.Context()
-	var count int64
-	if err := s.DB.WithContext(ctx).Model(&models.Member{}).Where("login_id = ?", loginID).Count(&count).Error; err != nil {
-		fail(c, http.StatusInternalServerError, "Unable to create member")
-		return
-	}
-	if count > 0 {
-		fail(c, http.StatusUnprocessableEntity, "This login ID is already registered")
-		return
-	}
-	if usn != "" {
-		if err := s.DB.WithContext(ctx).Model(&models.Member{}).Where("usn = ?", usn).Count(&count).Error; err != nil {
-			fail(c, http.StatusInternalServerError, "Unable to create member")
-			return
-		}
-		if count > 0 {
-			fail(c, http.StatusUnprocessableEntity, "This USN is already registered")
-			return
-		}
-	}
-	if roll != "" {
-		if err := s.DB.WithContext(ctx).Model(&models.Member{}).Where("roll_number = ?", roll).Count(&count).Error; err != nil {
-			fail(c, http.StatusInternalServerError, "Unable to create member")
-			return
-		}
-		if count > 0 {
-			fail(c, http.StatusUnprocessableEntity, "This roll number is already registered")
-			return
-		}
-	}
-	if email != "" {
-		if err := s.DB.WithContext(ctx).Model(&models.User{}).Where("LOWER(email) = ?", email).Count(&count).Error; err != nil {
-			fail(c, http.StatusInternalServerError, "Unable to create member")
-			return
-		}
-		if count > 0 {
-			fail(c, http.StatusUnprocessableEntity, "An account with this email already exists")
-			return
-		}
-	}
-	if normalized != "" {
-		if err := s.DB.WithContext(ctx).Model(&models.User{}).Where("phone = ?", normalized).Count(&count).Error; err != nil {
-			fail(c, http.StatusInternalServerError, "Unable to create member")
-			return
-		}
-		if count > 0 {
-			fail(c, http.StatusUnprocessableEntity, "An account with this phone number already exists")
-			return
-		}
-	}
-
-	hash, err := s.Security.GenerateHash(password)
-	if err != nil {
-		fail(c, http.StatusInternalServerError, "Unable to create member")
-		return
-	}
-
-	sessionUID, err := generateEnrollmentSessionUID()
-	if err != nil {
-		s.Log.Error("enrollment session UID generation failed", "error", err)
-		fail(c, http.StatusInternalServerError, "Unable to create member")
-		return
-	}
 	requestedByID := int64(0)
+	actorEmail := ""
 	if user := currentUser(c); user != nil {
 		requestedByID = user.ID
+		actorEmail = user.Email
 	}
 
-	var member models.Member
-	var enrollmentSession models.MemberEnrollmentSession
-	var userPhone *string
-	if normalized != "" {
-		userPhone = &normalized
-	}
-
-	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		user := models.User{
-			Email:          email,
-			Phone:          userPhone,
-			PasswordDigest: &hash,
-			Role:           "member",
-			Active:         false,
-		}
-		if err := tx.Create(&user).Error; err != nil {
-			return err
-		}
-		// The users.active column defaults to true, so GORM omits a false zero
-		// value on create. Explicitly deactivate the account until enrollment
-		// finalizes.
-		if err := tx.Model(&models.User{}).Where("id = ?", user.ID).Update("active", false).Error; err != nil {
-			return err
-		}
-		user.Active = false
-		member = models.Member{
-			UserID:             user.ID,
-			Name:               name,
-			LoginID:            loginID,
-			AcademicYear:       academicYear,
-			Branch:             branch,
-			Email:              email,
-			Phone:              normalized,
-			MustChangePassword: true,
-			Status:             memberStatusPendingEnrollment,
-		}
-		if usn != "" {
-			member.USN = &usn
-		}
-		if roll != "" {
-			member.RollNumber = &roll
-		}
-		if section != "" {
-			member.Section = &section
-		}
-		if err := tx.Create(&member).Error; err != nil {
-			return err
-		}
-		enrollmentSession = models.MemberEnrollmentSession{
-			SessionUID:    sessionUID,
-			MemberID:      member.ID,
-			RequestedByID: requestedByID,
-			Status:        enrollmentStatusPendingDetails,
-			IsActive:      true,
-		}
-		return tx.Create(&enrollmentSession).Error
-	})
+	result, err := s.createMemberAccount(c.Request.Context(), memberCreationInput{
+		Name:                 request.Name,
+		IdentifierType:       request.IdentifierType,
+		USN:                  request.USN,
+		RollNumber:           request.RollNumber,
+		AcademicYear:         request.AcademicYear,
+		Branch:               request.Branch,
+		Section:              request.Section,
+		Email:                request.Email,
+		Phone:                request.Phone,
+		Password:             request.Password,
+		PasswordConfirmation: request.PasswordConfirmation,
+		LoginID:              request.LoginID,
+	}, requestedByID)
 	if err != nil {
-		s.Log.Error("member creation failed", "error", err)
-		if isDuplicateKeyError(err) {
-			fail(c, http.StatusUnprocessableEntity, "A member with the same login ID, email, USN, roll number, or phone already exists")
-			return
-		}
-		fail(c, http.StatusUnprocessableEntity, "Unable to create member")
+		s.respondMemberCreationError(c, err)
 		return
 	}
 
-	var user models.User
-	if err := s.DB.WithContext(ctx).First(&user, member.UserID).Error; err != nil {
-		fail(c, http.StatusInternalServerError, "Unable to load created member")
-		return
-	}
-
-	member.EnrollmentStatus = enrollmentStatusPendingDetails
-	s.audit(c, "member_registration_started", "Member", &member.ID, gin.H{
-		"login_id":          member.LoginID,
-		"academic_year":     member.AcademicYear,
-		"created_by":        currentUser(c).Email,
+	s.audit(c, "member_registration_started", "Member", &result.Member.ID, gin.H{
+		"login_id":          result.Member.LoginID,
+		"academic_year":     result.Member.AcademicYear,
+		"created_by":        actorEmail,
 		"registration_step": "pending_fingerprint_enrollment",
-		"session_uid":       enrollmentSession.SessionUID,
+		"session_uid":       result.EnrollmentSession.SessionUID,
 	})
 	c.JSON(http.StatusCreated, gin.H{
 		"success":    true,
 		"message":    "Member details saved. Complete fingerprint enrollment to activate the account.",
-		"member":     serializeManagedMemberFull(&member, &user),
-		"enrollment": serializeEnrollmentSession(&enrollmentSession, &member, nil),
+		"member":     serializeManagedMemberFull(&result.Member, &result.User),
+		"enrollment": serializeEnrollmentSession(&result.EnrollmentSession, &result.Member, nil),
 	})
 }
 
