@@ -5,12 +5,12 @@ import { AppLink } from "../../components/app/Link";
 import PasswordForm from "../../components/app/PasswordForm";
 import {
   Alert,
+  AppButton,
   Badge,
   DefinitionList,
   PageHeader,
   Panel,
 } from "../../components/app/Ui";
-import { ActionButton } from "../../components/ui/action-button/ActionButton";
 import {
   ArrowRightIcon,
   InfoIcon,
@@ -34,8 +34,10 @@ function readGmailCallback() {
 export default function SettingsPage() {
   const auth = useAuth();
   const [notice, setNotice] = useState(null);
+  const [signingOut, setSigningOut] = useState(false);
   const [gmailCallback] = useState(readGmailCallback);
   const [gmailError, setGmailError] = useState(null);
+  const [connectingGmail, setConnectingGmail] = useState(false);
   const displayName =
     auth.user?.admin?.name ||
     auth.user?.member?.name ||
@@ -57,28 +59,25 @@ export default function SettingsPage() {
     );
   }, []);
 
-  const connectGmail = async () => {
+  const handleConnectGmail = async () => {
+    if (connectingGmail) return;
+    setConnectingGmail(true);
     setGmailError(null);
     try {
       const result = await authApi.startGmailOAuth();
       if (!result?.authorization_url) {
         throw new Error("The server did not return a Gmail authorization URL.");
       }
-      return result;
+      window.location.href = result.authorization_url;
     } catch (error) {
       setGmailError(error);
-      throw error;
+      setConnectingGmail(false);
     }
   };
 
-  const finishConnectGmail = (result) => {
-    window.location.href = result.authorization_url;
-  };
-
-  const signOut = async () => auth.logout({ deferState: true });
-
-  const finishSignOut = async (result) => {
-    await result?.commit?.();
+  const handleLogout = async () => {
+    setSigningOut(true);
+    await auth.logout();
     navigate("/login", { replace: true });
   };
 
@@ -153,18 +152,10 @@ export default function SettingsPage() {
               Connect the shared lab Gmail account so administrative email can be sent from the
               console.
             </p>
-            <ActionButton
-              variant="filled"
-              idleLabel="Connect Gmail"
-              loadingLabel="Opening Google"
-              successLabel="Connected"
-              errorLabel="Try again"
-              onAction={connectGmail}
-              onSuccess={finishConnectGmail}
-            >
+            <AppButton variant="primary" onClick={handleConnectGmail} loading={connectingGmail}>
               <MailIcon className="h-4 w-4" />
               Connect Gmail
-            </ActionButton>
+            </AppButton>
           </Panel>
         )}
 
@@ -215,18 +206,10 @@ export default function SettingsPage() {
               </div>
             </li>
           </ul>
-          <ActionButton
-            variant="outline"
-            idleLabel="Sign out of this session"
-            loadingLabel="Signing out"
-            successLabel="Signed out"
-            errorLabel="Try again"
-            onAction={signOut}
-            onSuccess={finishSignOut}
-          >
+          <AppButton variant="outline" onClick={handleLogout} loading={signingOut}>
             <LogoutIcon className="h-4 w-4" />
             Sign out of this session
-          </ActionButton>
+          </AppButton>
         </Panel>
 
         <Panel title="Lab account policies" subtitle="Managed by the Edwins Lab administrator team.">

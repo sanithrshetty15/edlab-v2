@@ -3,11 +3,7 @@ import { createPortal } from "react-dom";
 import { gsap } from "../../utils/animations";
 import { prefersReducedMotion } from "../../utils/reducedMotion";
 import wordmarkLight from "../../assets/images/edwins-lab-wordmark-light.png";
-import { ActionCta } from "../common/ActionCta";
-import {
-  finishLandingLink,
-  runLandingLink,
-} from "../../utils/landingLinks";
+import { Button } from "../common";
 import { ArrowUpRight, Close, Mail } from "../common/Icons";
 
 export default function MenuOverlay({
@@ -20,13 +16,6 @@ export default function MenuOverlay({
   const overlayRef = useRef(null);
   const closeRef = useRef(null);
   const hasOpenedRef = useRef(false);
-
-  const menuLinkAction = () => (event) => runLandingLink(event);
-  const menuLinkSuccess = (href) => (result) => {
-    if (!result?.handled) return;
-    onClose();
-    finishLandingLink(result, href);
-  };
 
   useEffect(() => {
     const overlay = overlayRef.current;
@@ -196,19 +185,12 @@ export default function MenuOverlay({
                 Navigate
               </p>
               {links.map((link, index) => (
-                <ActionCta
+                <a
                   key={link.label}
                   href={link.href}
-                  variant="menu"
-                  size="sm"
-                  className="menu-link group"
+                  onClick={onClose}
                   data-menu-link
-                  onAction={menuLinkAction(link.href)}
-                  onSuccess={menuLinkSuccess(link.href)}
-                  idleLabel={link.label}
-                  loadingLabel="Opening"
-                  successLabel="Ready"
-                  errorLabel="Retry"
+                  className="menu-link group flex items-baseline gap-4 border-b border-white/10 py-3.5 sm:py-4"
                 >
                   <span className="w-7 font-poppins text-[0.6875rem] font-medium tabular-nums text-white/45 transition-colors group-hover:text-maze-lime">
                     {String(index + 1).padStart(2, "0")}
@@ -217,7 +199,7 @@ export default function MenuOverlay({
                     {link.label}
                   </span>
                   <ArrowUpRight className="ml-auto h-5 w-5 self-center text-white/25 transition-all duration-300 group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-maze-lime" />
-                </ActionCta>
+                </a>
               ))}
             </nav>
 
@@ -232,55 +214,37 @@ export default function MenuOverlay({
                 </p>
               </div>
 
-              <ActionCta
+              <a
                 href={`mailto:${email}`}
-                variant="menu-email"
-                size="sm"
-                className="group"
-                onAction={menuLinkAction(`mailto:${email}`)}
-                onSuccess={menuLinkSuccess(`mailto:${email}`)}
-                idleLabel={email}
-                loadingLabel="Opening mail"
-                successLabel="Mail ready"
-                errorLabel="Retry"
+                className="group inline-flex items-center gap-3 text-sm font-medium text-white transition-colors hover:text-maze-lime"
               >
                 <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 transition-colors group-hover:border-maze-lime">
                   <Mail className="h-4 w-4" />
                 </span>
                 {email}
-              </ActionCta>
+              </a>
 
               <div className="flex flex-wrap gap-2">
-                <ActionCta
+                <Button
                   href="/login"
                   variant="primary"
                   size="md"
+                  onClick={onClose}
                   className="self-start"
-                  onAction={menuLinkAction("/login")}
-                  onSuccess={menuLinkSuccess("/login")}
-                  idleLabel="Member or admin sign in"
-                  loadingLabel="Opening"
-                  successLabel="Ready"
-                  errorLabel="Retry"
                 >
                   Member or admin sign in
                   <ArrowUpRight className="h-4 w-4" />
-                </ActionCta>
-                <ActionCta
+                </Button>
+                <Button
                   href="#download"
                   variant="light"
                   size="md"
+                  onClick={onClose}
                   className="self-start"
-                  onAction={menuLinkAction("#download")}
-                  onSuccess={menuLinkSuccess("#download")}
-                  idleLabel="Download app"
-                  loadingLabel="Opening"
-                  successLabel="Ready"
-                  errorLabel="Retry"
                 >
                   Download app
                   <ArrowUpRight className="h-4 w-4" />
-                </ActionCta>
+                </Button>
               </div>
             </div>
           </div>

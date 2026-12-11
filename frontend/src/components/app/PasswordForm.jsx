@@ -1,7 +1,6 @@
 import { useId, useState } from "react";
 import { useAuth } from "../../auth/context";
-import { Alert, PasswordField } from "./Ui";
-import { ActionButton } from "../ui/action-button/ActionButton";
+import { Alert, AppButton, PasswordField } from "./Ui";
 
 function scorePassword(value) {
   let score = 0;
@@ -33,7 +32,10 @@ export default function PasswordForm({
 
   const strength = scorePassword(newPassword);
 
-  const changePassword = async () => {
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (submitting) return;
+
     const nextErrors = {};
     if (showCurrent && !currentPassword) nextErrors.currentPassword = "Enter your current password.";
     if (!newPassword) nextErrors.newPassword = "Enter a new password.";
@@ -47,9 +49,7 @@ export default function PasswordForm({
     setErrors(nextErrors);
     setFormError(null);
     setSuccess(false);
-    if (Object.keys(nextErrors).length) {
-      throw new Error("Check the highlighted fields and try again.");
-    }
+    if (Object.keys(nextErrors).length) return;
 
     setSubmitting(true);
     try {
@@ -58,24 +58,16 @@ export default function PasswordForm({
         newPassword,
         passwordConfirmation: confirmation,
       });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmation("");
+      setSuccess(true);
+      if (onSuccess) onSuccess();
     } catch (error) {
       setFormError(error);
+    } finally {
       setSubmitting(false);
-      throw error;
     }
-  };
-
-  const finishChangePassword = () => {
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmation("");
-    setSuccess(true);
-    setSubmitting(false);
-    if (onSuccess) onSuccess();
-  };
-
-  const handleSubmit = (event) => {
-    event.preventDefault();
   };
 
   return (
@@ -146,16 +138,9 @@ export default function PasswordForm({
         disabled={submitting}
       />
 
-      <ActionButton
-        type="submit"
-        variant="filled"
-        idleLabel={submitLabel}
-        loadingLabel="Updating"
-        successLabel="Updated"
-        errorLabel="Try again"
-        onAction={changePassword}
-        onSuccess={finishChangePassword}
-      />
+      <AppButton type="submit" variant="primary" loading={submitting} disabled={submitting}>
+        {submitLabel}
+      </AppButton>
     </form>
   );
 }

@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { inventoryApi } from "../../../api/services";
 import { useApiResource } from "../../../hooks/useApiResource";
 import { ConfirmDialog, Modal } from "../../../components/app/Modal";
-import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -66,27 +65,22 @@ function InventoryForm({ item, onClose, onSaved }) {
         storage_location: storageLocation.trim(),
         condition: condition.trim(),
       };
-      return editing
+      const result = editing
         ? await inventoryApi.update(item.id, payload)
         : await inventoryApi.create(payload);
+      onSaved(result);
+      onClose();
     } catch (error) {
       setFormError(error);
+    } finally {
       setSaving(false);
-      throw error;
     }
-  };
-
-  const finishSave = (result) => {
-    setSaving(false);
-    onSaved(result);
-    onClose();
   };
 
   return (
     <Modal
       open
       onClose={onClose}
-      dismissible={!saving}
       title={editing ? "Edit inventory item" : "New inventory item"}
       description="Changes here affect live stock and borrowing availability."
       size="lg"
@@ -95,17 +89,9 @@ function InventoryForm({ item, onClose, onSaved }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <ActionButton
-            form="inventory-form"
-            type="submit"
-            variant="filled"
-            idleLabel={editing ? "Save item" : "Create item"}
-            loadingLabel="Saving item"
-            successLabel="Item saved"
-            errorLabel="Try again"
-            onAction={handleSubmit}
-            onSuccess={finishSave}
-          />
+          <AppButton form="inventory-form" type="submit" variant="primary" loading={saving}>
+            {editing ? "Save item" : "Create item"}
+          </AppButton>
         </>
       }
     >
@@ -294,6 +280,7 @@ export default function InventoryPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editLoading, setEditLoading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
 
@@ -345,22 +332,21 @@ export default function InventoryPage() {
     }
   };
 
-  const deleteItem = async () => {
-    if (!deleteTarget) return;
+  const handleDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     setActionError(null);
     try {
-      return await inventoryApi.remove(deleteTarget.id);
+      await inventoryApi.remove(deleteTarget.id);
+      setNotice("Inventory item removed from active stock.");
+      setDeleteTarget(null);
+      resource.reload();
+      statsResource.reload();
     } catch (error) {
       setActionError(error);
-      throw error;
+    } finally {
+      setDeleting(false);
     }
-  };
-
-  const finishDeleteItem = () => {
-    setNotice("Inventory item removed from active stock.");
-    setDeleteTarget(null);
-    resource.reload();
-    statsResource.reload();
   };
 
   return (
@@ -598,15 +584,12 @@ export default function InventoryPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={deleteItem}
-        onConfirmed={finishDeleteItem}
+        onConfirm={handleDelete}
         title="Remove this inventory item?"
         description={`“${deleteTarget?.name || ""}” will be removed from active inventory. Existing borrowing records are kept.`}
         confirmLabel="Remove item"
-        confirmLoadingLabel="Removing item"
-        confirmSuccessLabel="Item removed"
-        confirmErrorLabel="Try again"
         destructive
+        loading={deleting}
       />
     </>
   );

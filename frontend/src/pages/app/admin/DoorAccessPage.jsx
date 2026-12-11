@@ -14,7 +14,6 @@ import {
   Tabs,
 } from "../../../components/app/Ui";
 import { Modal } from "../../../components/app/Modal";
-import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import {
   CheckIcon,
   DoorIcon,
@@ -116,15 +115,6 @@ function DoorRetryDialog({ member, onClose, onUpdated }) {
     onClose?.();
   };
 
-  const keepMemberAction = async () => {
-    try {
-      await doorAccessApi.cancelEnrollment(member.id);
-    } catch {
-      // The member is kept even when the reader cannot cancel the session.
-    }
-    return true;
-  };
-
   return (
     <Modal
       open
@@ -142,15 +132,9 @@ function DoorRetryDialog({ member, onClose, onUpdated }) {
             Done
           </AppButton>
         ) : (
-          <ActionButton
-            variant="outline"
-            idleLabel="Close and keep member"
-            loadingLabel="Closing"
-            successLabel="Member kept"
-            errorLabel="Try again"
-            onAction={keepMemberAction}
-            onSuccess={onClose}
-          />
+          <AppButton variant="outline" onClick={handleClose}>
+            Close and keep member
+          </AppButton>
         )
       }
     >

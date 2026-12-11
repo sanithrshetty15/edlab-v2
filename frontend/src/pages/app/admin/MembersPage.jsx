@@ -3,7 +3,6 @@ import { membersManagementApi } from "../../../api/services";
 import { useApiResource } from "../../../hooks/useApiResource";
 import AddMemberDialog from "./AddMemberDialog";
 import { ConfirmDialog, Modal } from "../../../components/app/Modal";
-import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import {
   Alert,
   AppButton,
@@ -60,12 +59,9 @@ function EditMemberDialog({ member, onClose, onSaved }) {
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-  };
-
-  const saveFields = async () => {
-    if (saving) throw new Error("Saving is already running.");
+    if (saving) return;
 
     const nextErrors = {};
     if (!name.trim()) nextErrors.name = "Name is required.";
@@ -80,9 +76,7 @@ function EditMemberDialog({ member, onClose, onSaved }) {
     }
     setErrors(nextErrors);
     setFormError(null);
-    if (Object.keys(nextErrors).length) {
-      throw new Error("Check the highlighted member fields.");
-    }
+    if (Object.keys(nextErrors).length) return;
 
     const payload = {
       name: name.trim(),
@@ -100,25 +94,20 @@ function EditMemberDialog({ member, onClose, onSaved }) {
       return String(current || "") === String(value || "");
     });
     if (unchanged) {
-      const error = new Error("No fields have changed.");
-      setFormError(error);
-      throw error;
+      setFormError(new Error("No fields have changed."));
+      return;
     }
 
     setSaving(true);
     try {
-      return await membersManagementApi.updateFields(member.id, payload);
+      const result = await membersManagementApi.updateFields(member.id, payload);
+      onSaved(result);
+      onClose();
     } catch (error) {
       setFormError(error);
+    } finally {
       setSaving(false);
-      throw error;
     }
-  };
-
-  const finishSaveFields = (result) => {
-    setSaving(false);
-    onSaved(result);
-    onClose();
   };
 
   return (
@@ -133,17 +122,9 @@ function EditMemberDialog({ member, onClose, onSaved }) {
           <AppButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </AppButton>
-          <ActionButton
-            form="edit-member-form"
-            type="submit"
-            variant="filled"
-            idleLabel="Save fields"
-            loadingLabel="Saving fields"
-            successLabel="Saved"
-            errorLabel="Try again"
-            onAction={saveFields}
-            onSuccess={finishSaveFields}
-          />
+          <AppButton form="edit-member-form" type="submit" variant="primary" loading={saving}>
+            Save fields
+          </AppButton>
         </>
       }
     >
@@ -250,7 +231,6 @@ function MemberDetail({
   onForceReset,
   onDeactivate,
   onStatusChange,
-  onStatusChangeSuccess,
   statusBusy,
 }) {
   return (
@@ -319,21 +299,16 @@ function MemberDetail({
             ) : (
               <div className="lab-member-detail__status-actions">
                 {["active", "inactive", "deactivated"].map((status) => (
-                  <ActionButton
+                  <AppButton
                     key={status}
-                    variant={member.status === status ? "filled" : "outline"}
+                    variant={member.status === status ? "primary" : "outline"}
                     size="sm"
-                    disabled={
-                      member.status === status ||
-                      (Boolean(statusBusy) && statusBusy !== status)
-                    }
-                    idleLabel={titleCase(status)}
-                    loadingLabel="Updating"
-                    successLabel="Updated"
-                    errorLabel="Try again"
-                    onAction={() => onStatusChange(status)}
-                    onSuccess={(result) => onStatusChangeSuccess(status, result)}
-                  />
+                    disabled={member.status === status || Boolean(statusBusy)}
+                    loading={statusBusy === status}
+                    onClick={() => onStatusChange(status)}
+                  >
+                    {titleCase(status)}
+                  </AppButton>
                 ))}
               </div>
             )}
@@ -484,27 +459,23 @@ export default function MembersPage() {
   };
 
   const handleStatusChange = async (status) => {
-    if (!detail || actionBusy) throw new Error("A member action is already running.");
+    if (!detail || actionBusy) return;
     setActionBusy(status);
     setActionError(null);
     try {
-      return await membersManagementApi.updateStatus(detail.id, status);
+      const result = await membersManagementApi.updateStatus(detail.id, status);
+      setDetail((current) => ({ ...current, ...result.member }));
+      setNotice(`Member status changed to ${status}.`);
+      resource.reload();
     } catch (error) {
       setActionError(error);
+    } finally {
       setActionBusy(null);
-      throw error;
     }
   };
 
-  const handleStatusChangeSuccess = (status, result) => {
-    setActionBusy(null);
-    setDetail((current) => ({ ...current, ...result.member }));
-    setNotice(`Member status changed to ${status}.`);
-    resource.reload();
-  };
-
   const handleConfirmAction = async () => {
-    if (!confirmAction) return undefined;
+    if (!confirmAction) return;
     setActionBusy(confirmAction.type);
     setActionError(null);
     try {
@@ -512,26 +483,19 @@ export default function MembersPage() {
         const result = await membersManagementApi.forcePasswordReset(confirmAction.member.id);
         setDetail((current) => current ? { ...current, must_change_password: true } : current);
         setNotice(result.message || "Password reset forced.");
-        return result;
-      }
-      if (confirmAction.type === "deactivate") {
-        const result = await membersManagementApi.deactivate(confirmAction.member.id);
+      } else if (confirmAction.type === "deactivate") {
+        await membersManagementApi.deactivate(confirmAction.member.id);
         setNotice("Member account deactivated.");
         setDetail(null);
         setSelectedId(null);
         resource.reload();
-        return result;
       }
-      return undefined;
+      setConfirmAction(null);
     } catch (error) {
       setActionError(error);
+    } finally {
       setActionBusy(null);
-      throw error;
     }
-  };
-
-  const finishConfirmAction = () => {
-    setActionBusy(null);
   };
 
   return (
@@ -741,7 +705,6 @@ export default function MembersPage() {
           onForceReset={() => setConfirmAction({ type: "reset", member: detail })}
           onDeactivate={() => setConfirmAction({ type: "deactivate", member: detail })}
           onStatusChange={handleStatusChange}
-          onStatusChangeSuccess={handleStatusChangeSuccess}
         />
       )}
 
@@ -792,7 +755,6 @@ export default function MembersPage() {
         open={Boolean(confirmAction)}
         onClose={() => setConfirmAction(null)}
         onConfirm={handleConfirmAction}
-        onConfirmed={finishConfirmAction}
         title={
           confirmAction?.type === "reset"
             ? "Force a password reset?"
@@ -804,8 +766,6 @@ export default function MembersPage() {
             : `${confirmAction?.member?.name || "This member"} will lose access and the record will be marked deactivated.`
         }
         confirmLabel={confirmAction?.type === "reset" ? "Force reset" : "Deactivate member"}
-        confirmLoadingLabel={confirmAction?.type === "reset" ? "Resetting" : "Deactivating"}
-        confirmSuccessLabel={confirmAction?.type === "reset" ? "Reset" : "Deactivated"}
         destructive={confirmAction?.type === "deactivate"}
         loading={Boolean(actionBusy)}
       />

@@ -3,8 +3,7 @@ import wordmarkLight from "../assets/images/edwins-lab-wordmark-light.png";
 import { authApi } from "../api/services";
 import { AppLink } from "../components/app/Link";
 import { ArrowLeftIcon, ArrowRightIcon, LockIcon, MailIcon } from "../components/app/AppIcons";
-import { Alert, Field, PasswordField, TextInput } from "../components/app/Ui";
-import { ActionButton } from "../components/ui/action-button/ActionButton";
+import { Alert, AppButton, Field, PasswordField, TextInput } from "../components/app/Ui";
 import { navigate } from "../utils/router";
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -44,13 +43,11 @@ export default function ForgotPasswordPage() {
   }, [resendSeconds]);
 
   const sendCode = async (resend = false) => {
-    if (submitting || (resend && resendSeconds > 0)) {
-      throw new Error("The resend cooldown is still active.");
-    }
+    if (submitting || (resend && resendSeconds > 0)) return;
 
     if (!loginId.trim()) {
       setErrors({ loginId: "Enter your lab login ID." });
-      throw new Error("Enter your lab login ID.");
+      return;
     }
 
     setSubmitting(true);
@@ -58,29 +55,28 @@ export default function ForgotPasswordPage() {
     setStatusMessage(null);
     try {
       await authApi.requestPasswordReset({ loginId: loginId.trim() });
-      return { resend };
+      setSent(true);
+      setStep("reset");
+      setResendSeconds(RESEND_COOLDOWN_SECONDS);
+      if (resend) {
+        setStatusMessage("A new verification code was queued for delivery.");
+      }
     } catch (error) {
       setFormError(error);
+    } finally {
       setSubmitting(false);
-      throw error;
     }
   };
 
-  const finishSendCode = ({ resend }) => {
-    setSent(true);
-    setStep("reset");
-    setResendSeconds(RESEND_COOLDOWN_SECONDS);
-    if (resend) {
-      setStatusMessage("A new verification code was queued for delivery.");
-    }
-    setSubmitting(false);
-  };
-
-  const requestCode = (event) => {
+  const requestCode = async (event) => {
     event.preventDefault();
+    await sendCode(false);
   };
 
-  const resetPassword = async () => {
+  const resetPassword = async (event) => {
+    event.preventDefault();
+    if (submitting) return;
+
     const nextErrors = {};
     if (!/^\d{4}$/.test(otp.trim())) nextErrors.otp = "Enter the 4-digit code from your email.";
     if (password.length < 8) nextErrors.password = "Use at least 8 characters.";
@@ -89,9 +85,7 @@ export default function ForgotPasswordPage() {
     }
     setErrors(nextErrors);
     setFormError(null);
-    if (Object.keys(nextErrors).length) {
-      throw new Error("Check the highlighted fields and try again.");
-    }
+    if (Object.keys(nextErrors).length) return;
 
     setSubmitting(true);
     try {
@@ -101,15 +95,12 @@ export default function ForgotPasswordPage() {
         newPassword: password,
         passwordConfirmation,
       });
+      navigate("/login", { replace: true });
     } catch (error) {
       setFormError(error);
+    } finally {
       setSubmitting(false);
-      throw error;
     }
-  };
-
-  const finishResetPassword = () => {
-    navigate("/login", { replace: true });
   };
 
   return (
@@ -196,24 +187,13 @@ export default function ForgotPasswordPage() {
                   />
                 </div>
               </Field>
-              <ActionButton
-                type="submit"
-                size="lg"
-                variant="filled"
-                className="login-submit"
-                idleLabel="Send verification code"
-                loadingLabel="Sending"
-                successLabel="Sent"
-                errorLabel="Try again"
-                onAction={() => sendCode(false)}
-                onSuccess={finishSendCode}
-              >
+              <AppButton type="submit" size="lg" className="login-submit" loading={submitting}>
                 Send verification code
-                <ArrowRightIcon className="h-4 w-4" />
-              </ActionButton>
+                {!submitting && <ArrowRightIcon className="h-4 w-4" />}
+              </AppButton>
             </form>
           ) : (
-            <form className="login-form" onSubmit={requestCode} noValidate>
+            <form className="login-form" onSubmit={resetPassword} noValidate>
               <Field
                 label="Verification code"
                 htmlFor="reset-otp"
@@ -266,21 +246,10 @@ export default function ForgotPasswordPage() {
                   Sessions are signed out after reset
                 </span>
               </div>
-              <ActionButton
-                type="submit"
-                size="lg"
-                variant="filled"
-                className="login-submit"
-                idleLabel="Reset password"
-                loadingLabel="Resetting"
-                successLabel="Password reset"
-                errorLabel="Try again"
-                onAction={resetPassword}
-                onSuccess={finishResetPassword}
-              >
+              <AppButton type="submit" size="lg" className="login-submit" loading={submitting}>
                 Reset password
-                <ArrowRightIcon className="h-4 w-4" />
-              </ActionButton>
+                {!submitting && <ArrowRightIcon className="h-4 w-4" />}
+              </AppButton>
               <div className="login-otp-actions">
                 <p className="login-help">
                   Did not receive the code?{" "}
@@ -289,18 +258,14 @@ export default function ForgotPasswordPage() {
                       Resend available in {formatCountdown(resendSeconds)}
                     </span>
                   ) : (
-                    <ActionButton
+                    <button
                       type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="login-resend-action"
-                      idleLabel="Resend code"
-                      loadingLabel="Resending"
-                      successLabel="Sent"
-                      errorLabel="Try again"
-                      onAction={() => sendCode(true)}
-                      onSuccess={finishSendCode}
-                    />
+                      className="login-resend-button"
+                      onClick={() => sendCode(true)}
+                      disabled={submitting}
+                    >
+                      Resend code
+                    </button>
                   )}
                 </p>
                 <button

@@ -139,20 +139,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   const loginMember = useCallback(
-    async (credentials, options = {}) => {
+    async (credentials) => {
       const data = await authApi.memberLogin(credentials);
       const fallbackUser = data?.user
         ? { ...data.user, role: data.user.role || "member" }
         : { role: "member", email: "" };
-
-      if (options.deferSession) {
-        return {
-          user: fallbackUser,
-          mustChangePassword: Boolean(data.must_change_password),
-          commit: () => completeLogin(data, fallbackUser),
-        };
-      }
-
       return completeLogin(data, fallbackUser);
     },
     [completeLogin],
@@ -187,7 +178,7 @@ export function AuthProvider({ children }) {
   );
 
   const verifyAndCompleteAdminLogin = useCallback(
-    async (otpCode, options = {}) => {
+    async (otpCode) => {
       const code = String(otpCode ?? "").trim();
       if (!/^\d{4}$/.test(code)) throw new Error("Enter the 4-digit verification code.");
 
@@ -203,14 +194,6 @@ export function AuthProvider({ children }) {
             admin: data.admin,
           }
         : { role: "admin", email: state.pendingAdminOtp?.email || "" };
-
-      if (options.deferSession) {
-        return {
-          user: fallbackUser,
-          mustChangePassword: Boolean(data.must_change_password),
-          commit: () => completeLogin(data, fallbackUser),
-        };
-      }
 
       return completeLogin(data, fallbackUser);
     },
@@ -234,25 +217,16 @@ export function AuthProvider({ children }) {
     [completeLogin],
   );
 
-  const logout = useCallback(async (options = {}) => {
-    const clearLocalSession = async () => {
-      await tokenStore.clear();
-      setState({ ...initialState, status: "unauthenticated" });
-    };
-
+  const logout = useCallback(async () => {
     try {
       const token = await tokenStore.load();
       if (token) await authApi.logout();
     } catch {
       // The local session is cleared even if the server is unreachable.
+    } finally {
+      await tokenStore.clear();
+      setState({ ...initialState, status: "unauthenticated" });
     }
-
-    if (options.deferState) {
-      return { commit: clearLocalSession };
-    }
-
-    await clearLocalSession();
-    return { commit: clearLocalSession };
   }, []);
 
   const changePassword = useCallback(async (payload) => {

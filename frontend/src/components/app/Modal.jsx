@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { CloseIcon } from "./AppIcons";
 import { AppButton } from "./Ui";
-import { ActionButton } from "../ui/action-button/ActionButton";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -146,48 +145,27 @@ export function ConfirmDialog({
   open,
   onClose,
   onConfirm,
-  onConfirmed,
   title = "Are you sure?",
   description,
   confirmLabel = "Confirm",
-  confirmLoadingLabel = "Working",
-  confirmSuccessLabel = "Done",
-  confirmErrorLabel = "Try again",
   cancelLabel = "Cancel",
   loading = false,
   destructive = false,
 }) {
   const confirmLockedRef = useRef(false);
-  const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
-    if (!open) confirmLockedRef.current = false;
-  }, [open]);
+    if (!open || !loading) confirmLockedRef.current = false;
+  }, [open, loading]);
 
-  const confirmAction = async () => {
-    if (confirmLockedRef.current) {
-      throw new Error("This action is already running.");
-    }
+  const handleConfirm = () => {
+    if (loading || confirmLockedRef.current) return;
     confirmLockedRef.current = true;
-    setConfirmBusy(true);
-    try {
-      return await onConfirm?.();
-    } catch (error) {
-      confirmLockedRef.current = false;
-      setConfirmBusy(false);
-      throw error;
-    }
-  };
-
-  const finishConfirm = (result) => {
-    confirmLockedRef.current = false;
-    setConfirmBusy(false);
-    onConfirmed?.(result);
-    if (onConfirmed) onClose?.();
+    onConfirm?.();
   };
 
   const handleClose = () => {
-    if (loading || confirmBusy) return;
+    if (loading) return;
     onClose?.();
   };
 
@@ -195,25 +173,22 @@ export function ConfirmDialog({
     <Modal
       open={open}
       onClose={handleClose}
-      dismissible={!loading && !confirmBusy}
+      dismissible={!loading}
       title={title}
       description={description}
       size="sm"
       footer={
         <>
-          <AppButton variant="ghost" onClick={handleClose} disabled={loading || confirmBusy}>
+          <AppButton variant="ghost" onClick={handleClose} disabled={loading}>
             {cancelLabel}
           </AppButton>
-          <ActionButton
-            type="button"
-            variant={destructive ? "danger" : "filled"}
-            idleLabel={confirmLabel}
-            loadingLabel={confirmLoadingLabel}
-            successLabel={confirmSuccessLabel}
-            errorLabel={confirmErrorLabel}
-            onAction={confirmAction}
-            onSuccess={finishConfirm}
-          />
+          <AppButton
+            variant={destructive ? "danger" : "primary"}
+            onClick={handleConfirm}
+            loading={loading}
+          >
+            {confirmLabel}
+          </AppButton>
         </>
       }
     >

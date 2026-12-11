@@ -1,5 +1,4 @@
-import { Container, SectionHeading } from "../components/common";
-import { ActionCta } from "../components/common/ActionCta";
+import { Container, SectionHeading, Button } from "../components/common";
 import { Mail, ArrowUpRight } from "../components/common/Icons";
 import { useReveal } from "../hooks/useReveal";
 import { testimonials, site } from "../content/labContent";
@@ -115,21 +114,16 @@ function EmptyVoices() {
           <p className="mt-5 max-w-[48ch] text-[0.9375rem] leading-7 text-edwins-dark/65">
             {testimonials.emptyBody}
           </p>
-          <ActionCta
+          <Button
             href={`mailto:${site.email}?subject=My%20Edwins%20Lab%20story`}
             variant="dark"
             size="md"
             className="mt-8"
-            idleLabel="Share your story"
-            loadingLabel="Opening mail"
-            successLabel="Mail ready"
-            errorLabel="Retry"
-            successHoldMs={900}
           >
             <Mail className="h-4 w-4" />
             Share your story
             <ArrowUpRight className="h-4 w-4" />
-          </ActionCta>
+          </Button>
         </div>
 
         <div className="border-t border-edwins-dark/10 bg-maze-lime p-7 text-edwins-dark sm:p-10 lg:border-l lg:border-t-0 lg:p-12">

@@ -1,15 +1,12 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState } from "react";
 import { Container, SectionHeading } from "../components/common";
-import { ActionCta } from "../components/common/ActionCta";
 import { ArrowUpRight, Sparkle, Terminal } from "../components/common/Icons";
+import TuxArtwork from "../components/tux/TuxArtwork";
 import { useReveal } from "../hooks/useReveal";
 import { useParallax } from "../hooks/useParallax";
-import { useReducedMotion } from "../hooks/useMediaQuery";
 import { linux } from "../content/labContent";
-import "./Linux.css";
 
 export default function Linux() {
-  const reducedMotion = useReducedMotion();
   const revealRef = useReveal();
   const stageRef = useParallax({ distance: 26, triggerRef: revealRef });
   const [activeId, setActiveId] = useState(linux.topics[0].id);
@@ -28,6 +25,7 @@ export default function Linux() {
   const onTabKeyDown = (event) => {
     const keys = ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"];
     if (!keys.includes(event.key)) return;
+    event.preventDefault();
 
     if (event.key === "Home") {
       selectTab(0);
@@ -44,57 +42,6 @@ export default function Linux() {
       (activeIndex + direction + linux.topics.length) % linux.topics.length;
     selectTab(nextIndex);
   };
-
-  useEffect(() => {
-    const video = document.querySelector(".video-player");
-    if (!video) return;
-
-    const checkAndPlay = () => {
-      if (video && document.contains(video)) {
-        if (reducedMotion) {
-          video.pause();
-          video.style.opacity = "1";
-        } else {
-          video.play().catch(() => {
-            // play() was interrupted (e.g., media removed from DOM)
-          });
-        }
-      }
-    };
-
-    checkAndPlay();
-
-    const handleIntersection = (entries) => {
-      const [entry] = entries;
-      if (!entry.isIntersecting) {
-        if (video && document.contains(video)) {
-          video.pause();
-        }
-        return;
-      }
-      if (video && document.contains(video)) {
-        video.play().catch(() => {
-          // play() was interrupted (e.g., media removed from DOM)
-        });
-      }
-    };
-
-    let observer;
-    if (typeof window !== "undefined") {
-      observer = new IntersectionObserver(handleIntersection, {
-        rootMargin: "0px 0px -20% 0px",
-      });
-      if (video && document.contains(video)) {
-        observer.observe(video);
-      }
-    }
-
-    return () => {
-      if (observer) {
-        observer.disconnect();
-      }
-    };
-  }, [reducedMotion]);
 
   return (
     <section
@@ -206,30 +153,16 @@ export default function Linux() {
                 <div className="linux-stage__ring linux-stage__ring--small" aria-hidden="true" />
                 <div className="linux-stage__dots" aria-hidden="true" />
 
-                <video
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  className="video-player"
-                  poster="/media/poster_long.jpg"
-                  aria-label="Edwins Lab Linux video"
-                >
-                  <source
-                    src="/media/edwins-lab-hero-long-720p.mp4"
-                    type="video/mp4"
-                    media="(max-width: 639px)"
-                  />
-                  <source
-                    src="/media/edwins-lab-hero-long.mp4"
-                    type="video/mp4"
-                  />
-                </video>
+                <TuxArtwork
+                  className="relative z-10 mx-auto w-[78%] max-w-[400px] drop-shadow-[0_30px_50px_rgba(0,0,0,0.28)]"
+                  activePart={activeTopic.part}
+                  interactive
+                  title={`Classic Tux illustration, ${activeTopic.title.toLowerCase()} highlighted`}
+                />
 
                 <div className="linux-stage__label linux-stage__label--top">
                   <Sparkle className="h-3.5 w-3.5" />
-                  LINUX
+                  Tux
                 </div>
                 <div className="linux-stage__label linux-stage__label--bottom">
                   <Terminal className="h-3.5 w-3.5" />
@@ -250,19 +183,13 @@ export default function Linux() {
           className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-white/12 pt-6 font-orbitron text-[0.625rem] font-medium uppercase tracking-[0.18em] text-white/55 sm:mt-20"
         >
           <span>Linux / Open source / Practice</span>
-          <ActionCta
+          <a
             href="#testimonials"
-            variant="text"
-            size="sm"
-            className="group"
-            idleLabel="Next: voices"
-            loadingLabel="Scrolling"
-            successLabel="Arrived"
-            errorLabel="Retry"
+            className="group inline-flex items-center gap-2 text-white/65 transition-colors hover:text-maze-lime"
           >
             Next: voices
             <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-          </ActionCta>
+          </a>
         </div>
       </Container>
     </section>

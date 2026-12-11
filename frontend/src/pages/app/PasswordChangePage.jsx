@@ -4,7 +4,6 @@ import { useAuth } from "../../auth/context";
 import { AppLink } from "../../components/app/Link";
 import PasswordForm from "../../components/app/PasswordForm";
 import { AppButton, Panel } from "../../components/app/Ui";
-import { ActionButton } from "../../components/ui/action-button/ActionButton";
 import { ArrowLeftIcon, LockIcon, LogoutIcon } from "../../components/app/AppIcons";
 import { navigate } from "../../utils/router";
 
@@ -17,10 +16,8 @@ export default function PasswordChangePage({ mandatory = false, onComplete }) {
     return () => document.body.classList.remove("password-mode");
   }, [mandatory]);
 
-  const signOut = async () => auth.logout({ deferState: true });
-
-  const finishSignOut = async (result) => {
-    await result?.commit?.();
+  const handleLogout = async () => {
+    await auth.logout();
     navigate("/login", { replace: true });
   };
 
@@ -32,21 +29,10 @@ export default function PasswordChangePage({ mandatory = false, onComplete }) {
         <AppLink to={mandatory ? "/app/change-password" : "/app/settings"} className="password-page__brand">
           <img src={wordmarkLight} alt="Edwins Lab" />
         </AppLink>
-        <ActionButton
-          type="button"
-          variant="outline"
-          size="sm"
-          className="password-page__signout password-page__signout-action"
-          idleLabel="Sign out"
-          loadingLabel="Signing out"
-          successLabel="Signed out"
-          errorLabel="Try again"
-          onAction={signOut}
-          onSuccess={finishSignOut}
-        >
+        <button type="button" className="password-page__signout" onClick={handleLogout}>
           <LogoutIcon className="h-4 w-4" />
           Sign out
-        </ActionButton>
+        </button>
       </header>
 
       <main className="password-page__main">

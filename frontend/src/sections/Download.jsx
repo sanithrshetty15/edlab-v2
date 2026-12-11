@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { Container, SectionHeading } from "../components/common";
-import { ActionCta } from "../components/common/ActionCta";
+import { Button, Container, SectionHeading } from "../components/common";
 import {
   Android,
   ArrowUpRight,
@@ -79,21 +78,6 @@ function StatusPanel({ tone = "default", icon, title, children, live = false }) 
 function InstallAppCard() {
   const install = usePwaInstall();
   const { status, isIos, isAndroid, browser, promptInstall } = install;
-  const [installError, setInstallError] = useState("");
-
-  const handleInstall = useCallback(async () => {
-    setInstallError("");
-    const result = await promptInstall();
-
-    if (result === "error" || result === "unavailable") {
-      const message =
-        "The browser could not open the install prompt. Use the browser menu to install Edwins Lab.";
-      setInstallError(message);
-      throw new Error(message);
-    }
-
-    return result;
-  }, [promptInstall]);
 
   return (
     <article className="download-card" data-reveal>
@@ -122,25 +106,15 @@ function InstallAppCard() {
 
         {status === "available" && (
           <div className="download-card__action">
-            <ActionCta
+            <Button
               variant="primary"
               size="lg"
               className="w-full sm:w-auto"
-              idleLabel="Install App"
-              loadingLabel="Opening"
-              successLabel="Prompt open"
-              errorLabel="Try again"
-              successHoldMs={1200}
-              onAction={handleInstall}
+              onClick={promptInstall}
             >
               <DownloadIcon className="h-4 w-4" />
               Install App
-            </ActionCta>
-            {installError && (
-              <p className="action-cta__error" role="alert">
-                {installError}
-              </p>
-            )}
+            </Button>
             <p className="download-card__hint">
               Your browser will ask you to confirm before anything is installed.
             </p>
@@ -259,30 +233,17 @@ function InstallAppCard() {
 function ApkCard() {
   const { status, release } = useApkRelease();
   const [downloadState, setDownloadState] = useState("idle");
-  const [downloadReady, setDownloadReady] = useState(false);
-  const [downloadError, setDownloadError] = useState("");
   const [progress, setProgress] = useState(0);
 
   const handleDownload = useCallback(async () => {
-    if (!release) throw new Error("No Android release is available yet.");
+    if (!release) return;
 
-    setDownloadError("");
     setDownloadState("downloading");
     setProgress(0);
 
     try {
       const response = await fetch(release.file, { cache: "no-store" });
-      if (!response.ok) {
-        let detail = `The server returned ${response.status} ${response.statusText}`.trim();
-        const body = await response.text().catch(() => "");
-        try {
-          const data = JSON.parse(body);
-          detail = data?.error || data?.message || detail;
-        } catch {
-          if (body.trim()) detail = body.trim();
-        }
-        throw new Error(detail);
-      }
+      if (!response.ok) throw new Error("APK could not be downloaded.");
 
       const total =
         Number(response.headers.get("content-length")) || release.sizeBytes || 0;
@@ -325,15 +286,9 @@ function ApkCard() {
 
       setDownloadState("downloaded");
       setProgress(100);
-    } catch (error) {
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : "The APK download failed.";
+    } catch {
       setDownloadState("error");
-      setDownloadError(message);
       setProgress(0);
-      throw error;
     }
   }, [release]);
 
@@ -443,27 +398,20 @@ function ApkCard() {
             )}
 
             <div className="download-card__action">
-              <ActionCta
-                key={downloadReady ? "download-again" : "download-first"}
-                variant={downloadReady ? "light" : "primary"}
+              <Button
+                variant={downloadState === "downloaded" ? "light" : "primary"}
                 size="lg"
                 className="w-full sm:w-auto"
-                idleLabel={downloadReady ? "Download again" : "Download APK"}
-                loadingLabel="Downloading"
-                successLabel="APK ready"
-                errorLabel="Try again"
-                successHoldMs={1400}
-                onAction={handleDownload}
-                onSuccess={() => setDownloadReady(true)}
+                onClick={handleDownload}
+                disabled={downloadState === "downloading"}
               >
                 <DownloadIcon className="h-4 w-4" />
-                {downloadReady ? "Download again" : "Download APK"}
-              </ActionCta>
-              {downloadError && (
-                <p className="action-cta__error" role="alert">
-                  {downloadError}
-                </p>
-              )}
+                {downloadState === "downloading"
+                  ? "Downloading APK…"
+                  : downloadState === "downloaded"
+                    ? "Download again"
+                    : "Download APK"}
+              </Button>
               <p className="download-card__hint">
                 Android may ask you to allow installs from this browser.
                 Enable “Install unknown apps”, then open the downloaded file.
@@ -692,20 +640,15 @@ export default function Download() {
               ready.
             </p>
           </div>
-          <ActionCta
+          <Button
             href={downloads.notifyHref}
             variant="primary"
             size="md"
             className="shrink-0"
-            idleLabel={downloads.notifyLabel}
-            loadingLabel="Opening mail"
-            successLabel="Mail ready"
-            errorLabel="Retry"
-            successHoldMs={900}
           >
             <Mail className="h-4 w-4" />
             {downloads.notifyLabel}
-          </ActionCta>
+          </Button>
         </div>
       </Container>
     </section>

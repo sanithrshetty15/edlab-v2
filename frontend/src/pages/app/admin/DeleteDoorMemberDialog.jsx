@@ -2,7 +2,6 @@ import { useState } from "react";
 import { doorAccessApi } from "../../../api/services";
 import { Alert, AppButton, Checkbox } from "../../../components/app/Ui";
 import { Modal } from "../../../components/app/Modal";
-import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 
 function needsForce(error) {
   const message = String(error?.message || "");
@@ -20,27 +19,24 @@ export default function DeleteDoorMemberDialog({ member, onClose, onDeleted }) {
   const [needsForceOption, setNeedsForceOption] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const deleteAction = async () => {
-    if (deleting) throw new Error("Delete is already running.");
+  const handleDelete = async () => {
+    if (deleting) return;
     setDeleting(true);
     setError(null);
     try {
       await doorAccessApi.deleteMember(member.id, confirmForce ? { query: { force: true } } : undefined);
-      return member;
+      onDeleted?.(member);
+      onClose?.();
     } catch (deleteError) {
       if (!confirmForce && needsForce(deleteError)) {
         setNeedsForceOption(true);
+        setError(deleteError);
+      } else {
+        setError(deleteError);
       }
-      setError(deleteError);
+    } finally {
       setDeleting(false);
-      throw deleteError;
     }
-  };
-
-  const finishDelete = () => {
-    setDeleting(false);
-    onDeleted?.(member);
-    onClose?.();
   };
 
   return (
@@ -56,16 +52,14 @@ export default function DeleteDoorMemberDialog({ member, onClose, onDeleted }) {
           <AppButton variant="ghost" onClick={onClose} disabled={deleting}>
             Cancel
           </AppButton>
-          <ActionButton
+          <AppButton
             variant="danger"
-            idleLabel="Delete member"
-            loadingLabel="Deleting member"
-            successLabel="Member deleted"
-            errorLabel="Try again"
-            onAction={deleteAction}
-            onSuccess={finishDelete}
+            onClick={handleDelete}
+            loading={deleting}
             disabled={needsForceOption && !confirmForce}
-          />
+          >
+            Delete member
+          </AppButton>
         </>
       }
     >

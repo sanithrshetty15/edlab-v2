@@ -9,7 +9,6 @@ import {
   TextInput,
 } from "../../../components/app/Ui";
 import { Modal } from "../../../components/app/Modal";
-import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import { CheckIcon } from "../../../components/app/AppIcons";
 import FingerprintEnrollmentPanelDoor from "./FingerprintEnrollmentPanelDoor";
 
@@ -100,13 +99,10 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-  };
-
-  const saveMember = async () => {
-    if (savingRef.current) throw new Error("Saving is already running.");
-    if (!validate()) throw new Error("Check the highlighted door member details.");
+    if (savingRef.current) return;
+    if (!validate()) return;
 
     savingRef.current = true;
     setSaving(true);
@@ -126,7 +122,12 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
       if (!created?.id) {
         throw new Error("The server did not return the new door member.");
       }
-      return { created, existingSlot };
+      setMember(created);
+      if (String(created.status || "").toLowerCase() === "enrolled") {
+        setSuccess({ fingerprint_slot: created.slot ?? existingSlot });
+      }
+      setStep(2);
+      onCreated?.(created);
     } catch (error) {
       const mapped = mapCreateError(error);
       if (mapped.fieldErrors) {
@@ -134,21 +135,10 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
       } else {
         setFormError(error);
       }
+    } finally {
       savingRef.current = false;
       setSaving(false);
-      throw error;
     }
-  };
-
-  const finishSaveMember = ({ created, existingSlot }) => {
-    savingRef.current = false;
-    setSaving(false);
-    setMember(created);
-    if (String(created.status || "").toLowerCase() === "enrolled") {
-      setSuccess({ fingerprint_slot: created.slot ?? existingSlot });
-    }
-    setStep(2);
-    onCreated?.(created);
   };
 
   const handleEnrollmentSuccess = (result) => {
@@ -167,18 +157,14 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
     onClose?.();
   };
 
-  const stopAction = async () => {
-    if (stopping) return undefined;
+  const handleStop = async () => {
+    if (stopping) return;
     setStopping(true);
     try {
       if (member?.id) await doorAccessApi.cancelEnrollment(member.id);
     } catch {
-      // The member is kept even when the reader cannot cancel the session.
+      setStopOpen(false);
     }
-    return member;
-  };
-
-  const finishStop = () => {
     setStopping(false);
     setStopOpen(false);
     onCreated?.({ ...member, status: "pending_enrollment" });
@@ -191,17 +177,9 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
         <AppButton variant="ghost" onClick={onClose} disabled={saving}>
           Cancel
         </AppButton>
-        <ActionButton
-          type="submit"
-          form={`${baseId}-form`}
-          variant="filled"
-          idleLabel="Save and continue"
-          loadingLabel="Saving member"
-          successLabel="Member saved"
-          errorLabel="Try again"
-          onAction={saveMember}
-          onSuccess={finishSaveMember}
-        />
+        <AppButton type="submit" form={`${baseId}-form`} variant="primary" loading={saving}>
+          Save and continue
+        </AppButton>
       </>
     ) : success ? (
       <AppButton variant="primary" onClick={onClose}>
@@ -363,15 +341,9 @@ export default function AddDoorMemberDialog({ onClose, onCreated }) {
             <AppButton variant="ghost" onClick={() => setStopOpen(false)} disabled={stopping}>
               Keep scanning
             </AppButton>
-            <ActionButton
-              variant="danger"
-              idleLabel="Close and keep member"
-              loadingLabel="Closing"
-              successLabel="Member kept"
-              errorLabel="Try again"
-              onAction={stopAction}
-              onSuccess={finishStop}
-            />
+            <AppButton variant="danger" onClick={handleStop} loading={stopping}>
+              Close and keep member
+            </AppButton>
           </>
         }
       >

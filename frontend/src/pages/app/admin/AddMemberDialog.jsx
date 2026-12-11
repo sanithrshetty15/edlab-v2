@@ -11,7 +11,6 @@ import {
   TextInput,
 } from "../../../components/app/Ui";
 import { Modal } from "../../../components/app/Modal";
-import { ActionButton } from "../../../components/ui/action-button/ActionButton";
 import FingerprintEnrollmentPanel from "./FingerprintEnrollmentPanel";
 import MemberRegistrationProgress from "./MemberRegistrationProgress";
 
@@ -213,12 +212,9 @@ export default function AddMemberDialog({
     setPendingMatch(null);
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-  };
-
-  const createMember = async () => {
-    if (savingRef.current) throw new Error("Member creation is already running.");
+    if (savingRef.current) return;
 
     const identifier = values.identifier.trim();
     const nextErrors = {};
@@ -245,9 +241,7 @@ export default function AddMemberDialog({
     setErrors(nextErrors);
     setFormError(null);
     setPendingMatch(null);
-    if (Object.keys(nextErrors).length) {
-      throw new Error("Check the highlighted member details.");
-    }
+    if (Object.keys(nextErrors).length) return;
 
     const isUSN = values.identifier_type === "usn";
     savingRef.current = true;
@@ -267,7 +261,9 @@ export default function AddMemberDialog({
       if (!result?.member) {
         throw new Error("The member record was created but the response was incomplete.");
       }
-      return result;
+      setMember(result.member);
+      setStep(2);
+      onCreated?.(result);
     } catch (error) {
       const mapped = mapCreateMemberError(error, isUSN);
       if (mapped.fieldErrors) {
@@ -283,18 +279,10 @@ export default function AddMemberDialog({
           })
           .catch(() => {});
       }
+    } finally {
       savingRef.current = false;
       setSaving(false);
-      throw error;
     }
-  };
-
-  const finishCreateMember = (result) => {
-    savingRef.current = false;
-    setSaving(false);
-    setMember(result.member);
-    setStep(2);
-    onCreated?.(result);
   };
 
   const resumePendingMember = (match) => {
@@ -322,31 +310,25 @@ export default function AddMemberDialog({
     }
   };
 
-  const stopKeepAction = async () => {
-    if (stopModeRef.current) return undefined;
+  const handleStopKeep = async () => {
+    if (stopModeRef.current) return;
     stopModeRef.current = "keep";
     setStopMode("keep");
     setStopError(null);
     try {
       await cancelActiveSession();
-      return member;
+      onClose?.({
+        notice: `${member?.name || "The member"} is saved and awaiting fingerprint enrollment.`,
+      });
     } catch (error) {
       setStopError(error);
       setStopMode(null);
       stopModeRef.current = null;
-      throw error;
     }
   };
 
-  const finishStopKeep = () => {
-    stopModeRef.current = null;
-    onClose?.({
-      notice: `${member?.name || "The member"} is saved and awaiting fingerprint enrollment.`,
-    });
-  };
-
-  const stopDiscardAction = async () => {
-    if (stopModeRef.current) return undefined;
+  const handleStopDiscard = async () => {
+    if (stopModeRef.current) return;
     stopModeRef.current = "discard";
     setStopMode("discard");
     setStopError(null);
@@ -357,20 +339,14 @@ export default function AddMemberDialog({
       } catch (error) {
         if (error?.status !== 404) throw error;
       }
-      return member;
+      onClose?.({
+        notice: "Registration discarded. The pending member was removed.",
+      });
     } catch (error) {
       setStopError(error);
       setStopMode(null);
       stopModeRef.current = null;
-      throw error;
     }
-  };
-
-  const finishStopDiscard = () => {
-    stopModeRef.current = null;
-    onClose?.({
-      notice: "Registration discarded. The pending member was removed.",
-    });
   };
 
   const handleSuccess = (result) => {
@@ -446,26 +422,22 @@ export default function AddMemberDialog({
       >
         Keep registering
       </AppButton>
-      <ActionButton
+      <AppButton
         variant="outline"
-        idleLabel="Keep as awaiting fingerprint"
-        loadingLabel="Saving member"
-        successLabel="Saved"
-        errorLabel="Try again"
-        onAction={stopKeepAction}
-        onSuccess={finishStopKeep}
+        onClick={handleStopKeep}
+        loading={stopMode === "keep"}
         disabled={stopMode === "discard"}
-      />
-      <ActionButton
+      >
+        Keep as awaiting fingerprint
+      </AppButton>
+      <AppButton
         variant="danger"
-        idleLabel="Discard member"
-        loadingLabel="Discarding member"
-        successLabel="Discarded"
-        errorLabel="Try again"
-        onAction={stopDiscardAction}
-        onSuccess={finishStopDiscard}
+        onClick={handleStopDiscard}
+        loading={stopMode === "discard"}
         disabled={stopMode === "keep"}
-      />
+      >
+        Discard member
+      </AppButton>
     </>
   ) : success ? (
     <>
@@ -488,17 +460,14 @@ export default function AddMemberDialog({
       <AppButton variant="ghost" onClick={() => onClose?.()} disabled={saving}>
         Cancel
       </AppButton>
-      <ActionButton
+      <AppButton
         form="add-member-form"
         type="submit"
-        variant="filled"
-        idleLabel="Continue to fingerprint"
-        loadingLabel="Creating member"
-        successLabel="Member created"
-        errorLabel="Try again"
-        onAction={createMember}
-        onSuccess={finishCreateMember}
-      />
+        variant="primary"
+        loading={saving}
+      >
+        Continue to fingerprint
+      </AppButton>
     </>
   );
 

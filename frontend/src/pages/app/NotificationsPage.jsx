@@ -4,9 +4,9 @@ import { notificationsApi } from "../../api/services";
 import { useApiResource } from "../../hooks/useApiResource";
 import { navigate } from "../../utils/router";
 import { AppLink } from "../../components/app/Link";
-import { ActionButton } from "../../components/ui/action-button/ActionButton";
 import {
   Alert,
+  AppButton,
   Badge,
   EmptyState,
   ErrorState,
@@ -88,6 +88,7 @@ export default function NotificationsPage() {
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [markingAll, setMarkingAll] = useState(false);
 
   const query = useMemo(
     () => ({
@@ -144,19 +145,19 @@ export default function NotificationsPage() {
   };
 
   const markAllRead = async () => {
+    if (markingAll) return;
+    setMarkingAll(true);
     setActionError(null);
     try {
-      return await notificationsApi.markAllRead();
+      await notificationsApi.markAllRead();
+      setNotice("All notifications marked as read.");
+      resource.reload();
+      notifyChanged();
     } catch (error) {
       setActionError(error);
-      throw error;
+    } finally {
+      setMarkingAll(false);
     }
-  };
-
-  const finishMarkAllRead = () => {
-    setNotice("All notifications marked as read.");
-    resource.reload();
-    notifyChanged();
   };
 
   const removeNotification = async (notification) => {
@@ -181,19 +182,15 @@ export default function NotificationsPage() {
         title="Notification centre"
         description="Messages, announcements, task reviews and borrowing updates for your account."
         actions={
-          <ActionButton
+          <AppButton
             variant="outline"
-            idleLabel="Mark all read"
-            loadingLabel="Marking all read"
-            successLabel="All marked read"
-            errorLabel="Try again"
+            onClick={markAllRead}
+            loading={markingAll}
             disabled={unreadCount === 0}
-            onAction={markAllRead}
-            onSuccess={finishMarkAllRead}
           >
             <CheckCircleIcon className="h-4 w-4" />
             Mark all read
-          </ActionButton>
+          </AppButton>
         }
       />
 
