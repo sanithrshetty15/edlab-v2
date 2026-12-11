@@ -24,7 +24,7 @@ const SKIP_REASON_LABELS = {
   missing_usn: "USN is missing",
   invalid_usn: "USN is invalid",
   missing_academic_year: "Academic year is missing",
-  invalid_email: "Email is not a valid Gmail address",
+  invalid_email: "Email is not a valid address",
   email_in_use: "Email is already used by another member",
   login_id_taken: "Login ID is already taken",
   create_failed: "Member could not be created",
@@ -73,6 +73,42 @@ function SkippedMembersTable({ results, membersByID }) {
                   </td>
                   <td data-label="USN">{result.usn || member?.usn || "—"}</td>
                   <td data-label="Reason">{skipReasonLabel(result.reason)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function WarningRows({ results, membersByID }) {
+  const warnings = results.filter((item) => item.warning);
+  if (!warnings.length) return null;
+
+  return (
+    <>
+      <p className="lab-toolbar__label">Warnings</p>
+      <div className="lab-table-wrap">
+        <table className="lab-table lab-table--compact lab-copy-attendance__table">
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>USN</th>
+              <th>Warning</th>
+            </tr>
+          </thead>
+          <tbody>
+            {warnings.map((result, index) => {
+              const member = membersByID.get(result.door_member_id);
+              return (
+                <tr key={`${result.door_member_id}-${index}`}>
+                  <td data-label="Member">
+                    {member?.name || `Door member #${result.door_member_id}`}
+                  </td>
+                  <td data-label="USN">{result.usn || member?.usn || "—"}</td>
+                  <td data-label="Warning">{result.warning}</td>
                 </tr>
               );
             })}
@@ -264,6 +300,7 @@ export default function CopyToAttendanceDialog({
             </div>
           </Alert>
           <SkippedMembersTable results={successSkipped} membersByID={membersByID} />
+          <WarningRows results={success.results} membersByID={membersByID} />
         </div>
       ) : preview ? (
         <div className="lab-door-form" role="status" aria-live="polite">
@@ -297,6 +334,7 @@ export default function CopyToAttendanceDialog({
             </Alert>
           )}
           <SkippedMembersTable results={previewSkipped} membersByID={membersByID} />
+          <WarningRows results={preview.results} membersByID={membersByID} />
         </div>
       ) : (
         <form

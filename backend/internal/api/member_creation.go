@@ -27,6 +27,7 @@ type memberCreationInput struct {
 	PasswordConfirmation string
 	LoginID              string
 	DoorMemberID         *int64
+	SkipGmailValidation  bool
 }
 
 type memberCreationResult struct {
@@ -107,7 +108,7 @@ func (s *Server) createMemberAccountTx(tx *gorm.DB, input memberCreationInput, r
 	if section == "" {
 		validationErrors = append(validationErrors, "Section is required")
 	}
-	if email != "" && !isGmailAddress(email) {
+	if email != "" && !input.SkipGmailValidation && !isGmailAddress(email) {
 		validationErrors = append(validationErrors, "Please provide a valid Gmail address ending in @gmail.com")
 	}
 	if loginID == "" {

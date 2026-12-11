@@ -324,3 +324,146 @@ func TestDoorMemberCopyToAttendanceBadRowDoesNotBlockIntegration(t *testing.T) {
 		t.Fatalf("valid door member copied %d times, want 1", copied)
 	}
 }
+
+func TestDoorMemberCopyToAttendanceNonGmailEmailIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	suffix := time.Now().UnixNano()
+	usn := doorCopyUSN(suffix, 10)
+	email := fmt.Sprintf("door-copy-%d-%d@zoho.com", suffix, 10)
+	year := 2
+	door := env.createMember(t, "Copy Zoho", usn, &year, email)
+	registerDoorCopyCleanup(t, env, []int64{door.ID}, []string{email})
+
+	response := env.copyDoorMembersToAttendance(t, map[string]any{
+		"door_member_ids":       []int64{door.ID},
+		"branch":                "CSE",
+		"section":               "A",
+		"default_academic_year": 1,
+		"dry_run":               false,
+	})
+	if response.Created != 1 || response.Skipped != 0 || response.WouldCreate != 0 {
+		t.Fatalf("unexpected zoho copy counts: %+v", response)
+	}
+	if len(response.Results) != 1 || response.Results[0].Status != "created" {
+		t.Fatalf("unexpected zoho copy result: %+v", response.Results)
+	}
+	if response.Results[0].Warning != "Email is not a Gmail address" {
+		t.Fatalf("unexpected zoho warning = %q", response.Results[0].Warning)
+	}
+
+	var copied models.Member
+	if err := env.db.DB.Where("door_member_id = ?", door.ID).First(&copied).Error; err != nil {
+		t.Fatalf("load copied member: %v", err)
+	}
+	if copied.Email != email {
+		t.Fatalf("copied email = %q, want %q", copied.Email, email)
+	}
+}
+
+func TestDoorMemberCopyToAttendanceDryRunNonGmailEmailIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	suffix := time.Now().UnixNano()
+	usn := doorCopyUSN(suffix, 11)
+	email := fmt.Sprintf("door-copy-%d-%d@zoho.com", suffix, 11)
+	door := env.createMember(t, "Copy Zoho Dry Run", usn, nil, email)
+	registerDoorCopyCleanup(t, env, []int64{door.ID}, []string{email})
+
+	response := env.copyDoorMembersToAttendance(t, map[string]any{
+		"door_member_ids":       []int64{door.ID},
+		"branch":                "CSE",
+		"section":               "A",
+		"default_academic_year": 1,
+		"dry_run":               true,
+	})
+	if response.Created != 0 || response.Skipped != 0 || response.WouldCreate != 1 {
+		t.Fatalf("unexpected zoho dry run counts: %+v", response)
+	}
+	if len(response.Results) != 1 || response.Results[0].Status != "would_create" {
+		t.Fatalf("unexpected zoho dry run result: %+v", response.Results)
+	}
+	if response.Results[0].Warning != "Email is not a Gmail address" {
+		t.Fatalf("unexpected zoho dry run warning = %q", response.Results[0].Warning)
+	}
+
+	var members int64
+	if err := env.db.DB.Model(&models.Member{}).Where("door_member_id = ?", door.ID).Count(&members).Error; err != nil {
+		t.Fatalf("count copied members: %v", err)
+	}
+	if members != 0 {
+		t.Fatalf("dry run created %d members", members)
+	}
+}
+
+func TestDoorMemberCopyToAttendanceInvalidEmailSyntaxIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	suffix := time.Now().UnixNano()
+	usn := doorCopyUSN(suffix, 12)
+	slot := int(suffix % 100000)
+	door := models.DoorMember{
+		Slot:     slot,
+		Name:     "Copy Invalid Email",
+		USN:      usn,
+		Email:    "not-an-email",
+		IsActive: true,
+	}
+	if err := env.db.DB.Create(&door).Error; err != nil {
+		t.Fatalf("create door member: %v", err)
+	}
+	registerDoorCopyCleanup(t, env, []int64{door.ID}, nil)
+
+	response := env.copyDoorMembersToAttendance(t, map[string]any{
+		"door_member_ids":       []int64{door.ID},
+		"branch":                "CSE",
+		"section":               "A",
+		"default_academic_year": 1,
+	})
+	if response.Created != 0 || response.Skipped != 1 {
+		t.Fatalf("unexpected invalid email syntax counts: %+v", response)
+	}
+	if len(response.Results) != 1 || response.Results[0].Reason != "invalid_email" {
+		t.Fatalf("unexpected invalid email syntax result: %+v", response.Results)
+	}
+}
+
+func TestDoorMemberCopyToAttendanceDuplicateNonGmailEmailIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	suffix := time.Now().UnixNano()
+	email := fmt.Sprintf("door-copy-%d-%d@zoho.com", suffix, 13)
+	existing := models.User{Email: email, Role: "member", Active: true}
+	if err := env.db.DB.Create(&existing).Error; err != nil {
+		t.Fatalf("create existing user: %v", err)
+	}
+	usn := doorCopyUSN(suffix, 13)
+	door := env.createMember(t, "Copy Duplicate Email", usn, nil, email)
+	registerDoorCopyCleanup(t, env, []int64{door.ID}, []string{email})
+
+	response := env.copyDoorMembersToAttendance(t, map[string]any{
+		"door_member_ids":       []int64{door.ID},
+		"branch":                "CSE",
+		"section":               "A",
+		"default_academic_year": 1,
+	})
+	if response.Created != 0 || response.Skipped != 1 {
+		t.Fatalf("unexpected duplicate email counts: %+v", response)
+	}
+	if len(response.Results) != 1 || response.Results[0].Reason != "email_in_use" {
+		t.Fatalf("unexpected duplicate email result: %+v", response.Results)
+	}
+}
+
+func TestNormalCreateRejectsNonGmailEmailIntegration(t *testing.T) {
+	env := newDoorTestEnv(t)
+	value := time.Now().UnixNano() % 1000000000
+	usn := fmt.Sprintf("NORM%d", value)
+	recorder := env.request(t, http.MethodPost, "/api/v1/members-management", env.adminToken, "", map[string]any{
+		"name":          "Non Gmail Member",
+		"academic_year": 2,
+		"usn":           usn,
+		"branch":        "Computer Science",
+		"section":       "A",
+		"email":         "member@zoho.com",
+	})
+	if recorder.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("normal create non-gmail: status %d body %s, want 422", recorder.Code, recorder.Body.String())
+	}
+}

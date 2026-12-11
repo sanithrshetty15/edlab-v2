@@ -28,6 +28,7 @@ type doorMemberCopyResult struct {
 	USN          string `json:"usn"`
 	Status       string `json:"status"`
 	Reason       string `json:"reason,omitempty"`
+	Warning      string `json:"warning,omitempty"`
 	MemberID     int64  `json:"member_id,omitempty"`
 	LoginID      string `json:"login_id,omitempty"`
 }
@@ -152,8 +153,11 @@ func (s *Server) copyDoorMemberToAttendance(ctx context.Context, door models.Doo
 	}
 
 	email := strings.ToLower(strings.TrimSpace(door.Email))
-	if email != "" && !isGmailAddress(email) {
+	if email != "" && !emailPattern.MatchString(email) {
 		return skip("invalid_email")
+	}
+	if email != "" && !isGmailAddress(email) {
+		result.Warning = "Email is not a Gmail address"
 	}
 
 	academicYear := request.DefaultAcademicYear
@@ -199,14 +203,15 @@ func (s *Server) copyDoorMemberToAttendance(ctx context.Context, door models.Doo
 
 		doorMemberID := door.ID
 		input := memberCreationInput{
-			Name:           door.Name,
-			IdentifierType: "usn",
-			USN:            door.USN,
-			AcademicYear:   academicYear,
-			Branch:         request.Branch,
-			Section:        request.Section,
-			Email:          door.Email,
-			DoorMemberID:   &doorMemberID,
+			Name:                door.Name,
+			IdentifierType:      "usn",
+			USN:                 door.USN,
+			AcademicYear:        academicYear,
+			Branch:              request.Branch,
+			Section:             request.Section,
+			Email:               door.Email,
+			DoorMemberID:        &doorMemberID,
+			SkipGmailValidation: true,
 		}
 		if err := s.createMemberAccountTx(tx, input, requestedByID, &created); err != nil {
 			return err
