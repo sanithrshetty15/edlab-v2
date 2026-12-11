@@ -1,10 +1,15 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
@@ -27,8 +32,17 @@ func InitializeDB(cfg *config.Config) (*DBHandler, error) {
 		slog.Warn("DATABASE_URL not set, using local development default")
 	}
 
-	// Open connection using gorm.io/driver/postgres
-	db, err := gorm.Open(postgres.Open(databaseURL), &gorm.Config{})
+	dialer := &net.Dialer{Timeout: 15 * time.Second}
+	db, err := gorm.Open(postgres.New(postgres.Config{
+		DSN: databaseURL,
+		OptionOpenDB: []stdlib.OptionOpenDB{
+			stdlib.OptionBeforeConnect(func(_ context.Context, connConfig *pgx.ConnConfig) error {
+				connConfig.ConnectTimeout = 15 * time.Second
+				connConfig.DialFunc = dialer.DialContext
+				return nil
+			}),
+		},
+	}), &gorm.Config{DisableAutomaticPing: true})
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
@@ -39,21 +53,31 @@ func InitializeDB(cfg *config.Config) (*DBHandler, error) {
 	}
 
 	// Set connection pool settings
-	sqlDB.SetMaxOpenConns(25)
+	sqlDB.SetMaxOpenConns(10)
 	sqlDB.SetMaxIdleConns(5)
-	sqlDB.SetConnMaxLifetime(30 * 60) // 30 minutes
+	sqlDB.SetConnMaxLifetime(30 * time.Minute)
+	sqlDB.SetConnMaxIdleTime(10 * time.Minute)
 
-	// Verify connection
-	if err := sqlDB.Ping(); err != nil {
-		return nil, fmt.Errorf("failed to ping database: %w", err)
+	start := time.Now()
+	var pingErr error
+	for attempt := 1; attempt <= 5; attempt++ {
+		pingStart := time.Now()
+		pingErr = sqlDB.Ping()
+		if pingErr == nil {
+			slog.Info("Database ping succeeded", "duration", time.Since(pingStart), "total_duration", time.Since(start), "attempt", attempt)
+			slog.Info("Database connected successfully", "url_masked", maskDBURL(databaseURL))
+			return &DBHandler{
+				DB:  db,
+				SQL: sqlDB,
+			}, nil
+		}
+		if attempt < 5 {
+			time.Sleep(2 * time.Second)
+		}
 	}
 
-	slog.Info("Database connected successfully", "url_masked", maskDBURL(databaseURL))
-
-	return &DBHandler{
-		DB:  db,
-		SQL: sqlDB,
-	}, nil
+	sqlDB.Close()
+	return nil, fmt.Errorf("failed to ping database after 5 attempts: %w", pingErr)
 }
 
 // maskDBURL masks sensitive parts of a database URL for logging
