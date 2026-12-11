@@ -859,3 +859,26 @@
     display: none;
   }
 }
+
+.lab-door-member-select {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.lab-door-member-select .lab-member-cell {
+  min-width: 0;
+}
+
+.lab-door-members thead .lab-door-member-select,
+.lab-door-members thead .lab-checkbox {
+  align-items: center;
+}
+
+.lab-door-members thead .lab-checkbox__box {
+  margin-top: 0;
+}
+
+.lab-copy-attendance__table {
+  min-width: 0;
+}

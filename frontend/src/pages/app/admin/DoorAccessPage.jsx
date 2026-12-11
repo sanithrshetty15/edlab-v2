@@ -4,6 +4,7 @@ import {
   Alert,
   AppButton,
   Badge,
+  Checkbox,
   EmptyState,
   ErrorState,
   IconButton,
@@ -22,10 +23,12 @@ import {
   RefreshIcon,
   SearchIcon,
   TrashIcon,
+  UsersIcon,
 } from "../../../components/app/AppIcons";
 import { useApiResource } from "../../../hooks/useApiResource";
 import { useSilentPoll } from "../../../hooks/useSilentPoll";
 import AddDoorMemberDialog from "./AddDoorMemberDialog";
+import CopyToAttendanceDialog from "./CopyToAttendanceDialog";
 import EditDoorMemberDialog from "./EditDoorMemberDialog";
 import DeleteDoorMemberDialog from "./DeleteDoorMemberDialog";
 import DoorAccessLogTab from "./DoorAccessLogTab";
@@ -167,10 +170,12 @@ export default function DoorAccessPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
   const [editMember, setEditMember] = useState(null);
   const [deleteMember, setDeleteMember] = useState(null);
   const [retryMember, setRetryMember] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [copyOpen, setCopyOpen] = useState(false);
 
   const resource = useApiResource(
     () => doorAccessApi.listMembers(),
@@ -204,6 +209,33 @@ export default function DoorAccessPage() {
         .some((value) => String(value).toLowerCase().includes(needle));
     });
   }, [members, search, statusFilter]);
+
+  const filteredIds = useMemo(
+    () => filteredMembers.map((member) => member.id),
+    [filteredMembers],
+  );
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const allFilteredSelected =
+    filteredIds.length > 0 && filteredIds.every((id) => selectedIdSet.has(id));
+
+  const toggleMemberSelection = (id) => {
+    setSelectedIds((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id],
+    );
+  };
+
+  const toggleAllFiltered = () => {
+    setSelectedIds((current) => {
+      const currentSet = new Set(current);
+      if (filteredIds.every((id) => currentSet.has(id))) {
+        return current.filter((id) => !filteredIds.includes(id));
+      }
+      filteredIds.forEach((id) => currentSet.add(id));
+      return [...currentSet];
+    });
+  };
 
   const counts = useMemo(() => {
     const result = { total: members.length, enrolled: 0, waiting: 0 };
@@ -257,10 +289,25 @@ export default function DoorAccessPage() {
     setNotice(`Fingerprint enrolled for ${member.name}.`);
   };
 
+  const handleMembersCopied = (result) => {
+    const created = Number(result?.created) || 0;
+    const skipped = Number(result?.skipped) || 0;
+    setSelectedIds([]);
+    if (created > 0) {
+      setNotice(
+        `${created} member${created === 1 ? "" : "s"} copied to attendance${skipped ? `; ${skipped} skipped` : ""}.`,
+      );
+    } else if (skipped > 0) {
+      setNotice(`${skipped} door member${skipped === 1 ? "" : "s"} skipped. Nothing was copied.`);
+    }
+  };
+
   const clearFilters = () => {
     setSearch("");
     setStatusFilter("all");
   };
+
+  const clearSelection = () => setSelectedIds([]);
 
   const tabs = [
     { value: "members", label: "Members", count: counts.total },
@@ -275,10 +322,15 @@ export default function DoorAccessPage() {
         description="Manage who can unlock the door and review every fingerprint unlock."
         actions={
           tab === "members" ? (
-            <AppButton variant="primary" onClick={() => setAddOpen(true)}>
-              <PlusIcon className="h-4 w-4" />
-              Add door member
-            </AppButton>
+            <>
+              <AppButton variant="primary" onClick={() => setAddOpen(true)}>
+                <PlusIcon className="h-4 w-4" />
+                Add door member
+              </AppButton>
+              <AppButton variant="outline" onClick={() => setCopyOpen(true)}>
+                <UsersIcon className="h-4 w-4" /> Copy to attendance
+              </AppButton>
+            </>
           ) : (
             <AppButton variant="outline" onClick={() => changeTab("members")}>
               View members
@@ -313,6 +365,18 @@ export default function DoorAccessPage() {
               <div className="lab-summary-pills">
                 <Badge tone="success" dot>{counts.enrolled} enrolled</Badge>
                 <Badge tone="warning" dot>{counts.waiting} waiting</Badge>
+                {selectedIds.length > 0 && (
+                  <>
+                    <Badge tone="info">{selectedIds.length} selected</Badge>
+                    <AppButton
+                      variant="ghost"
+                      size="sm"
+                      onClick={clearSelection}
+                    >
+                      Clear
+                    </AppButton>
+                  </>
+                )}
               </div>
               <Select
                 value={statusFilter}
@@ -371,16 +435,25 @@ export default function DoorAccessPage() {
             ) : (
               <div className="lab-table-wrap">
                 <table className="lab-table lab-table--members lab-door-members">
-                  <thead>
-                    <tr>
-                      <th>Member</th>
-                      <th>Year</th>
-                      <th>Email</th>
-                      <th>Fingerprint slot</th>
-                      <th>Status</th>
-                      <th className="lab-door-members__actions-head">Actions</th>
-                    </tr>
-                  </thead>
+                    <thead>
+                      <tr>
+                        <th>
+                          <div className="lab-door-member-select">
+                            <Checkbox
+                              label={<span className="lab-sr-only">Select all filtered door members</span>}
+                              checked={allFilteredSelected}
+                              onChange={toggleAllFiltered}
+                            />
+                            <span>Member</span>
+                          </div>
+                        </th>
+                        <th>Year</th>
+                        <th>Email</th>
+                        <th>Fingerprint slot</th>
+                        <th>Status</th>
+                        <th className="lab-door-members__actions-head">Actions</th>
+                      </tr>
+                    </thead>
                   <tbody>
                     {filteredMembers.map((member) => {
                       const status = memberStatus(member);
@@ -391,10 +464,17 @@ export default function DoorAccessPage() {
                           className={status.bucket === "deleting" ? "is-removing" : undefined}
                         >
                           <td data-label="Member">
-                            <span className="lab-member-cell">
-                              <strong>{member.name || "Unnamed member"}</strong>
-                              <span>{member.usn || "No USN"}</span>
-                            </span>
+                            <div className="lab-door-member-select">
+                              <Checkbox
+                                label={<span className="lab-sr-only">Select {member.name || "door member"}</span>}
+                                checked={selectedIdSet.has(member.id)}
+                                onChange={() => toggleMemberSelection(member.id)}
+                              />
+                              <span className="lab-member-cell">
+                                <strong>{member.name || "Unnamed member"}</strong>
+                                <span>{member.usn || "No USN"}</span>
+                              </span>
+                            </div>
                           </td>
                           <td data-label="Year">{member.year ? `Year ${member.year}` : "—"}</td>
                           <td data-label="Email">{member.email || "—"}</td>
@@ -467,6 +547,14 @@ export default function DoorAccessPage() {
           member={retryMember}
           onClose={() => setRetryMember(null)}
           onUpdated={handleEnrolled}
+        />
+      )}
+      {copyOpen && (
+        <CopyToAttendanceDialog
+          members={members}
+          selectedIds={selectedIds}
+          onClose={() => setCopyOpen(false)}
+          onCopied={handleMembersCopied}
         />
       )}
     </>

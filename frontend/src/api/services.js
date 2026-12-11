@@ -208,6 +208,8 @@ export const doorAccessApi = {
     api.post(`${BASE}/door-access/members/${id}/enrollment/cancel`, {}, options),
   listLogs: (params, options) =>
     api.get(`${BASE}/door-access/logs`, { query: params, ...options }),
+  copyMembersToAttendance: (payload, options) =>
+    api.post(`${BASE}/door-access/members/copy-to-attendance`, payload, options),
 };
 
 export const notificationsApi = {
