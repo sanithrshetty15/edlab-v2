@@ -36,6 +36,11 @@ func Migrate(db *gorm.DB, log *slog.Logger) error {
 		return err
 	}
 
+	var originalSearchPath string
+	if err := db.Raw("SELECT current_setting('search_path')").Scan(&originalSearchPath).Error; err != nil {
+		return fmt.Errorf("read search_path: %w", err)
+	}
+
 	for _, item := range migrations {
 		var count int64
 		if err := db.Table("public.go_schema_migrations").Where("version = ?", item.Version).Count(&count).Error; err != nil {
@@ -63,6 +68,9 @@ func Migrate(db *gorm.DB, log *slog.Logger) error {
 		err := db.Transaction(func(tx *gorm.DB) error {
 			if err := tx.Exec(item.SQL).Error; err != nil {
 				return fmt.Errorf("execute migration: %w", err)
+			}
+			if err := tx.Exec("SELECT set_config('search_path', ?, false)", originalSearchPath).Error; err != nil {
+				return fmt.Errorf("restore search_path: %w", err)
 			}
 			return tx.Exec(
 				"INSERT INTO public.go_schema_migrations (version, name) VALUES (?, ?)",
