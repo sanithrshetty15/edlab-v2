@@ -265,6 +265,7 @@ func TestComputeAttendanceSummary(t *testing.T) {
 				loc,
 				tt.rangeStart,
 				tt.rangeEnd,
+				nil,
 			)
 
 			if summary.AllTimeSeconds != tt.expectedAllTime {

@@ -86,6 +86,7 @@ func (s *Server) Router() *gin.Engine {
 	s.registerFAQRoutes(api)
 	s.registerAnalyticsRoutes(api)
 	s.registerAuditLogRoutes(api)
+	s.registerSettingsRoutes(api)
 
 	router.NoRoute(func(c *gin.Context) {
 		httpx.Error(c, http.StatusNotFound, "Route not found")

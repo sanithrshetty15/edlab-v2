@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"net/http"
@@ -128,9 +129,22 @@ func (s *Server) listMembers(c *gin.Context) {
 	}
 	s.attachEnrollmentStatuses(c.Request.Context(), members)
 
+	memberIDs := make([]int64, 0, len(members))
+	for i := range members {
+		memberIDs = append(memberIDs, members[i].ID)
+	}
+	totals, err := s.memberTotalSeconds(c.Request.Context(), memberIDs)
+	if err != nil {
+		s.Log.Error("member total seconds failed", "error", err)
+		fail(c, http.StatusInternalServerError, "Unable to load member hours")
+		return
+	}
+
 	items := make([]gin.H, 0, len(members))
 	for i := range members {
-		items = append(items, serializeManagedMemberSummary(&members[i]))
+		item := serializeManagedMemberSummary(&members[i])
+		item["total_seconds"] = totals[members[i].ID]
+		items = append(items, item)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -533,4 +547,43 @@ func (s *Server) deactivateMember(c *gin.Context) {
 		"email":    member.Email,
 	})
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Member account deactivated successfully"})
+}
+
+type memberTotalSecondsRow struct {
+	MemberID     int64 `json:"member_id"`
+	TotalSeconds int64 `json:"total_seconds"`
+}
+
+// memberTotalSeconds returns the reset-aware all-time closed-session seconds
+// for each of the given member IDs using a single aggregate query.
+func (s *Server) memberTotalSeconds(ctx context.Context, memberIDs []int64) (map[int64]int64, error) {
+	result := make(map[int64]int64, len(memberIDs))
+	if len(memberIDs) == 0 {
+		return result, nil
+	}
+	var rows []memberTotalSecondsRow
+	err := s.DB.WithContext(ctx).Raw(`
+		WITH latest_reset AS (
+			SELECT member_id, MAX(reset_at) AS reset_at
+			FROM lab_hour_resets
+			GROUP BY member_id
+		)
+		SELECT m.id AS member_id,
+		       COALESCE(SUM(GREATEST(0, EXTRACT(EPOCH FROM (
+		           a.exit_time - GREATEST(a.entry_time, COALESCE(lr.reset_at, a.entry_time))
+		       ))))::bigint, 0) AS total_seconds
+		FROM members m
+		LEFT JOIN latest_reset lr ON lr.member_id = m.id
+		LEFT JOIN attendance_logs a ON a.member_id = m.id
+		    AND a.exit_time IS NOT NULL AND a.exit_time > a.entry_time
+		WHERE m.id = ANY($1)
+		GROUP BY m.id
+	`, memberIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		result[row.MemberID] = row.TotalSeconds
+	}
+	return result, nil
 }

@@ -109,6 +109,7 @@ func computeAttendanceSummary(
 	now time.Time,
 	loc *time.Location,
 	rangeStart, rangeEnd time.Time,
+	resetAt *time.Time,
 ) attendanceSummary {
 
 	summary := attendanceSummary{
@@ -131,15 +132,26 @@ func computeAttendanceSummary(
 			excludedInvalidCount++
 			continue
 		}
-		// Use the pointed-to exit time
+		entryTime := s.EntryTime
 		exitTime := *s.ExitTime
-		duration := exitTime.Sub(s.EntryTime).Seconds()
-		if duration <= 0 {
+		if !s.EntryTime.Before(exitTime) {
 			excludedInvalidCount++
 			continue
 		}
+		// A reset marker zeroes hours before it: clip the session start to the
+		// latest reset_at so only the part after the reset counts.
+		if resetAt != nil && !resetAt.IsZero() && resetAt.After(entryTime) {
+			entryTime = *resetAt
+		}
+		if !entryTime.Before(exitTime) {
+			continue
+		}
+		duration := exitTime.Sub(entryTime).Seconds()
+		if duration <= 0 {
+			continue
+		}
 		wholeSessions = append(wholeSessions, wholeSession{
-			EntryTime: s.EntryTime,
+			EntryTime: entryTime,
 			ExitTime:  exitTime,
 			Duration:  int64(duration),
 		})
@@ -367,13 +379,27 @@ func (s *Server) memberAttendanceSummary(c *gin.Context) {
 		Raw("SELECT entry_time, exit_time, source FROM attendance_logs WHERE member_id = ? AND exit_time IS NOT NULL AND exit_time > entry_time", member.ID).
 		Scan(&rows)
 
-	// Compute attendance summary
+	// Compute attendance summary, clipping sessions at the member's latest
+	// reset marker if one exists.
+	ctx := c.Request.Context()
+	var reset models.LabHourReset
+	resetErr := s.DB.WithContext(ctx).Model(&models.LabHourReset{}).
+		Where("member_id = ?", member.ID).
+		Order("reset_at DESC").
+		Limit(1).
+		Scan(&reset).Error
+	var resetAt *time.Time
+	if resetErr == nil && reset.ID != 0 {
+		resetAt = &reset.ResetAt
+	}
+
 	loc := appLocation()
 	now := time.Now()
-	summary := computeAttendanceSummary(rows, nil, now, loc, from, to)
+	summary := computeAttendanceSummary(rows, nil, now, loc, from, to, resetAt)
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"summary": summary,
+		"reset_at": resetAt,
 	})
 }

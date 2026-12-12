@@ -315,6 +315,23 @@ type AttendanceLog struct {
 	Member Member `gorm:"foreignKey:MemberID" json:"-"`
 }
 
+// LabHourReset records a lab-hours reset marker for a member. All raw
+// attendance_logs rows are kept intact; hours are counted only from the latest
+// reset_at for each member.
+type LabHourReset struct {
+	ID                   int64     `gorm:"primaryKey" json:"id"`
+	MemberID             int64     `json:"member_id"`
+	ResetAt              time.Time `json:"reset_at"`
+	ResetByID            *int64    `json:"reset_by_id,omitempty"`
+	PreviousTotalSeconds int64     `json:"previous_total_seconds"`
+	Note                 *string   `json:"note,omitempty"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+func (LabHourReset) TableName() string {
+	return "lab_hour_resets"
+}
+
 // Announcement represents a lab announcement
 type Announcement struct {
 	ID          int64      `gorm:"primaryKey" json:"id"`
