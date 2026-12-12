@@ -18,6 +18,7 @@ import {
   Panel,
   Select,
   StatusBadge,
+  Tabs,
   TextInput,
 } from "../../../components/app/Ui";
 import {
@@ -47,6 +48,21 @@ const STATUS_OPTIONS = [
   { value: "inactive", label: "Inactive" },
   { value: "deactivated", label: "Deactivated" },
 ];
+
+const YEAR_TABS = [
+  { value: "1", label: "Year 1" },
+  { value: "2", label: "Year 2" },
+  { value: "3", label: "Year 3" },
+  { value: "4", label: "Year 4" },
+  { value: "other", label: "Other" },
+];
+
+function readYearFromUrl() {
+  if (typeof window === "undefined") return "1";
+  const value = new URLSearchParams(window.location.search).get("year");
+  if (value === "other") return "other";
+  return ["1", "2", "3", "4"].includes(value) ? value : "1";
+}
 
 function MemberStatusBadge({ status }) {
   return (
@@ -460,7 +476,12 @@ function MemberDetail({
 
 export default function MembersPage() {
   const [searchInput, setSearchInput] = useState("");
-  const [filters, setFilters] = useState({ search: "", status: "", year: "", page: 1 });
+  const [filters, setFilters] = useState(() => ({
+    search: "",
+    status: "",
+    year: readYearFromUrl(),
+    page: 1,
+  }));
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -477,7 +498,7 @@ export default function MembersPage() {
     per_page: 20,
     search: filters.search || undefined,
     status: filters.status || undefined,
-    academic_year: filters.year || undefined,
+    academic_year: filters.year,
   };
 
   const resource = useApiResource(
@@ -487,6 +508,29 @@ export default function MembersPage() {
 
   const members = resource.data?.members ?? [];
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("year") === filters.year) return;
+    url.searchParams.set("year", filters.year);
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [filters.year]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setFilters((current) => ({ ...current, year: readYearFromUrl(), page: 1 }));
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const handleYearChange = (year) => {
+    if (year === filters.year) return;
+    setFilters((current) => ({ ...current, year, page: 1 }));
+    const url = new URL(window.location.href);
+    url.searchParams.set("year", year);
+    window.history.pushState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  };
+
   const loadMember = async (id) => {
     setSelectedId(id);
     setDetail(null);
@@ -495,7 +539,7 @@ export default function MembersPage() {
     try {
       const result = await membersManagementApi.get(id);
       setDetail(result.member);
-      } catch (error) {
+    } catch (error) {
       setDetailError(error);
     } finally {
       setDetailLoading(false);
@@ -581,17 +625,23 @@ export default function MembersPage() {
             setFilters((current) => ({ ...current, search: searchInput.trim(), page: 1 }));
           }}
         >
-          <div className="lab-search">
-            <SearchIcon className="h-4 w-4" />
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Search by member name"
-              aria-label="Search members by name"
-            />
-          </div>
+          <Tabs
+            tabs={YEAR_TABS}
+            value={filters.year}
+            onChange={handleYearChange}
+            label="Filter by academic year"
+          />
           <div className="lab-toolbar__right">
+            <div className="lab-search">
+              <SearchIcon className="h-4 w-4" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Search by member name"
+                aria-label="Search members by name"
+              />
+            </div>
             <Select
               value={filters.status}
               onChange={(event) =>
@@ -602,19 +652,6 @@ export default function MembersPage() {
             >
               {STATUS_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </Select>
-            <Select
-              value={filters.year}
-              onChange={(event) =>
-                setFilters((current) => ({ ...current, year: event.target.value, page: 1 }))
-              }
-              aria-label="Filter by academic year"
-              className="lab-select--compact"
-            >
-              <option value="">All years</option>
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((year) => (
-                <option key={year} value={year}>Year {year}</option>
               ))}
             </Select>
             <AppButton type="submit" variant="outline" size="sm">

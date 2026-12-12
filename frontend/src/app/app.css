@@ -1974,6 +1974,12 @@ body.password-mode::selection {
   gap: 0.55rem;
 }
 
+.lab-member-cell > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
 .lab-member-cell strong,
 .lab-member-academic strong {
   color: var(--lab-text);
@@ -2051,7 +2057,13 @@ body.password-mode::selection {
   margin-right: 0.25rem;
 }
 
-@media (max-width: 960px) {
+.lab-table--members th:last-child,
+.lab-table--members td:last-child {
+  width: 1%;
+  white-space: nowrap;
+}
+
+@media (max-width: 1280px) {
   .lab-table--members {
     min-width: 42rem;
   }

@@ -99,7 +99,11 @@ func (s *Server) listMembers(c *gin.Context) {
 		query = query.Where("status = ?", status)
 	}
 	if academicYear := strings.TrimSpace(c.Query("academic_year")); academicYear != "" {
-		query = query.Where("academic_year = ?", academicYear)
+		if academicYear == "other" {
+			query = query.Where("academic_year IS NULL OR academic_year < 1 OR academic_year > 4")
+		} else {
+			query = query.Where("academic_year = ?", academicYear)
+		}
 	}
 	if branch := strings.TrimSpace(c.Query("branch")); branch != "" {
 		query = query.Where("branch = ?", branch)
