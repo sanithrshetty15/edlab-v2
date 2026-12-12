@@ -54,13 +54,11 @@ const YEAR_TABS = [
   { value: "2", label: "Year 2" },
   { value: "3", label: "Year 3" },
   { value: "4", label: "Year 4" },
-  { value: "other", label: "Other" },
 ];
 
 function readYearFromUrl() {
   if (typeof window === "undefined") return "1";
   const value = new URLSearchParams(window.location.search).get("year");
-  if (value === "other") return "other";
   return ["1", "2", "3", "4"].includes(value) ? value : "1";
 }
 
@@ -96,8 +94,8 @@ function EditMemberDialog({ member, onClose, onSaved }) {
     if (phone && !/^\+?[1-9]\d{7,14}$/.test(phone.trim())) {
       nextErrors.phone = "Use an international format such as +919876543210.";
     }
-    if (academicYear && (Number(academicYear) < 1 || Number(academicYear) > 8)) {
-      nextErrors.academicYear = "Academic year must be between 1 and 8.";
+    if (academicYear && (Number(academicYear) < 1 || Number(academicYear) > 4)) {
+      nextErrors.academicYear = "Academic year must be between 1 and 4.";
     }
     setErrors(nextErrors);
     setFormError(null);
@@ -202,7 +200,7 @@ function EditMemberDialog({ member, onClose, onSaved }) {
               disabled={saving}
             >
               <option value="">Not set</option>
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((year) => (
+              {[1, 2, 3, 4].map((year) => (
                 <option key={year} value={year}>Year {year}</option>
               ))}
             </Select>
@@ -792,11 +790,12 @@ export default function MembersPage() {
             if (result?.notice) setNotice(result.notice);
             resource.reload();
           }}
-          onCreated={() => {
-            setNotice(null);
-            setFilters((current) => ({ ...current, page: 1 }));
-            resource.reload();
-          }}
+onCreated={(result) => {
+      setNotice(null);
+      const year = result?.member?.academic_year || "1";
+      setFilters((current) => ({ ...current, page: 1, year }));
+      resource.reload();
+    }}
           onFinalized={(result) => {
             setNotice(result?.message || "Fingerprint enrollment complete. Member activated.");
             resource.reload();
@@ -816,7 +815,8 @@ export default function MembersPage() {
           onClose={() => setEditing(null)}
           onSaved={async (result) => {
             setNotice(result.message || "Member fields updated.");
-            resource.reload();
+            const year = result?.member?.academic_year || filters.year || "1";
+            setFilters((current) => ({ ...current, page: 1, year }));
             try {
               await refreshMember();
             } catch (error) {

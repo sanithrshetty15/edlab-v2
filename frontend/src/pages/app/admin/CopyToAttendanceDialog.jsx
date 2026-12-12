@@ -293,7 +293,12 @@ export default function CopyToAttendanceDialog({
                 : ""}.
             </p>
             <div className="lab-inline-link-row">
-              <AppLink to="/app/members" className="lab-text-link">
+              <AppLink
+                to={success.results && success.results.length > 0 && success.results[0].academic_year
+                  ? `/app/members?year=${success.results[0].academic_year}`
+                  : `/app/members`}
+                className="lab-text-link"
+              >
                 Open Members
                 <ArrowRightIcon className="h-3.5 w-3.5" />
               </AppLink>
