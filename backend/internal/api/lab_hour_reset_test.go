@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -205,5 +206,89 @@ func TestLabHourResetDryRunReturnsCountOnly(t *testing.T) {
 	}
 	if got := labHourResetCountForMembers(t, env, memberIDs); got != 0 {
 		t.Fatalf("dry run must not insert reset rows, got %d", got)
+	}
+}
+
+func TestLabHourSummaryClipsAtReset(t *testing.T) {
+	env := newDoorTestEnv(t)
+	loc := labHourLoc(t)
+	m := labHourCreateMember(t, env, labHourUnique("Spanning Member"), labHourUnique("LABH"), 2)
+	labHourCreateAttendanceLog(t, env, m, time.Date(2026, 11, 1, 10, 0, 0, 0, loc), time.Date(2026, 11, 1, 14, 0, 0, 0, loc))
+	labHourInsertReset(t, env, m, time.Date(2026, 11, 1, 12, 0, 0, 0, loc), 14400)
+
+	recorder := env.request(t, http.MethodGet, fmt.Sprintf("/api/v1/members-management/%d/attendance-summary", m), env.adminToken, "", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("summary status = %d body = %s", recorder.Code, recorder.Body.String())
+	}
+	result := authTestDecode[map[string]any](t, recorder)
+	summary := result["summary"].(map[string]any)
+	if summary["AllTimeSeconds"] != float64(7200) {
+		t.Fatalf("expected only post-reset hours 7200, got %v", summary["AllTimeSeconds"])
+	}
+	if result["reset_at"] == nil {
+		t.Fatal("reset_at should be present in response")
+	}
+}
+
+func TestLabHourSummaryUsesLatestReset(t *testing.T) {
+	env := newDoorTestEnv(t)
+	loc := labHourLoc(t)
+	m := labHourCreateMember(t, env, labHourUnique("Latest Reset Member"), labHourUnique("LABH"), 2)
+	labHourCreateAttendanceLog(t, env, m, time.Date(2026, 11, 1, 10, 0, 0, 0, loc), time.Date(2026, 11, 1, 14, 0, 0, 0, loc))
+
+	labHourInsertReset(t, env, m, time.Date(2026, 11, 1, 11, 0, 0, 0, loc), 14400)
+	recorder := env.request(t, http.MethodGet, fmt.Sprintf("/api/v1/members-management/%d/attendance-summary", m), env.adminToken, "", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("first reset status = %d body = %s", recorder.Code, recorder.Body.String())
+	}
+	first := authTestDecode[map[string]any](t, recorder)
+	if first["summary"].(map[string]any)["AllTimeSeconds"] != float64(10800) {
+		t.Fatalf("first reset expected 10800, got %v", first["summary"].(map[string]any)["AllTimeSeconds"])
+	}
+
+	labHourInsertReset(t, env, m, time.Date(2026, 11, 1, 13, 0, 0, 0, loc), 10800)
+	recorder = env.request(t, http.MethodGet, fmt.Sprintf("/api/v1/members-management/%d/attendance-summary", m), env.adminToken, "", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("second reset status = %d body = %s", recorder.Code, recorder.Body.String())
+	}
+	second := authTestDecode[map[string]any](t, recorder)
+	if second["summary"].(map[string]any)["AllTimeSeconds"] != float64(3600) {
+		t.Fatalf("latest reset expected 3600, got %v", second["summary"].(map[string]any)["AllTimeSeconds"])
+	}
+}
+
+func TestLabHourListTotalSecondsMatchesSummary(t *testing.T) {
+	env := newDoorTestEnv(t)
+	loc := labHourLoc(t)
+	name := labHourUnique("List Match Member")
+	m := labHourCreateMember(t, env, name, labHourUnique("LABH"), 2)
+	labHourCreateAttendanceLog(t, env, m, time.Date(2026, 11, 1, 10, 0, 0, 0, loc), time.Date(2026, 11, 1, 12, 30, 0, 0, loc))
+	labHourInsertReset(t, env, m, time.Date(2026, 11, 1, 11, 0, 0, 0, loc), 9000)
+
+	listRecorder := env.request(t, http.MethodGet, "/api/v1/members-management?academic_year=2&search="+url.QueryEscape(name), env.adminToken, "", nil)
+	if listRecorder.Code != http.StatusOK {
+		t.Fatalf("list status = %d body = %s", listRecorder.Code, listRecorder.Body.String())
+	}
+	listResult := authTestDecode[map[string]any](t, listRecorder)
+	members := listResult["members"].([]any)
+	if len(members) != 1 {
+		t.Fatalf("expected 1 member for unique search, got %d", len(members))
+	}
+	listed := members[0].(map[string]any)
+	if int64(listed["id"].(float64)) != m {
+		t.Fatalf("expected member id %d, got %v", m, listed["id"])
+	}
+	if listed["total_seconds"] != float64(5400) {
+		t.Fatalf("list total_seconds expected 5400 after reset, got %v", listed["total_seconds"])
+	}
+
+	summaryRecorder := env.request(t, http.MethodGet, fmt.Sprintf("/api/v1/members-management/%d/attendance-summary", m), env.adminToken, "", nil)
+	if summaryRecorder.Code != http.StatusOK {
+		t.Fatalf("summary status = %d body = %s", summaryRecorder.Code, summaryRecorder.Body.String())
+	}
+	summaryResult := authTestDecode[map[string]any](t, summaryRecorder)
+	summaryTotal := summaryResult["summary"].(map[string]any)["AllTimeSeconds"]
+	if listed["total_seconds"] != summaryTotal {
+		t.Fatalf("list total_seconds %v must equal summary all-time %v", listed["total_seconds"], summaryTotal)
 	}
 }

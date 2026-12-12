@@ -323,20 +323,20 @@ func computeAttendanceSummary(
 
 // attendanceSummary is the complete summary returned by computeAttendanceSummary
 type attendanceSummary struct {
-	AllTimeSeconds         int64
-	TodaySeconds           int64
-	ThisWeekSeconds        int64
-	ThisMonthSeconds       int64
-	RangeTotalSeconds      int64
-	DaySecondsPerDay       map[string]int64   // "2006-01-02" -> seconds
-	DayPieces              []time.Time        // day boundary times
-	LongestSessionSeconds  int64
-	AverageSessionSeconds  float64
+	AllTimeSeconds             int64
+	TodaySeconds               int64
+	ThisWeekSeconds            int64
+	ThisMonthSeconds           int64
+	RangeTotalSeconds          int64
+	DaySecondsPerDay           map[string]int64 // "2006-01-02" -> seconds
+	DayPieces                  []time.Time      // day boundary times
+	LongestSessionSeconds      int64
+	AverageSessionSeconds      float64
 	RangeAverageSessionSeconds float64
-	FirstVisitAt           time.Time
-	LastSeenAt             time.Time
-	CurrentSession         *gin.H
-	ExcludedInvalidCount   int64
+	FirstVisitAt               time.Time
+	LastSeenAt                 time.Time
+	CurrentSession             *gin.H
+	ExcludedInvalidCount       int64
 }
 
 // memberAttendanceSummary returns the attendance summary for a member
@@ -388,18 +388,20 @@ func (s *Server) memberAttendanceSummary(c *gin.Context) {
 		Order("reset_at DESC").
 		Limit(1).
 		Scan(&reset).Error
+	loc := appLocation()
 	var resetAt *time.Time
-	if resetErr == nil && reset.ID != 0 {
-		resetAt = &reset.ResetAt
+	if resetErr == nil && !reset.ResetAt.IsZero() {
+		local := reset.ResetAt.In(loc)
+		wall := time.Date(local.Year(), local.Month(), local.Day(), local.Hour(), local.Minute(), local.Second(), local.Nanosecond(), time.UTC)
+		resetAt = &wall
 	}
 
-	loc := appLocation()
 	now := time.Now()
 	summary := computeAttendanceSummary(rows, nil, now, loc, from, to, resetAt)
 
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"summary": summary,
+		"success":  true,
+		"summary":  summary,
 		"reset_at": resetAt,
 	})
 }
