@@ -19,7 +19,7 @@ const YEARS = [1, 2, 3, 4];
 async function loadYearMembers(year) {
   const members = [];
   let page = 1;
-  let totalPages = 1;
+  let totalPages;
   do {
     const result = await membersManagementApi.list({
       academic_year: String(year),
@@ -51,21 +51,9 @@ export default function ResetLabHoursPanel() {
   const [resetResult, setResetResult] = useState(null);
 
   useEffect(() => {
-    if (!year) {
-      setMembers([]);
-      setMembersError(null);
-      setMembersLoading(false);
-      return undefined;
-    }
+    if (!year) return undefined;
 
     let cancelled = false;
-    setMembersLoading(true);
-    setMembersError(null);
-    setMembers([]);
-    setSelectedIds([]);
-    setPreview(null);
-    setPreviewError(null);
-    setResetResult(null);
 
     loadYearMembers(Number(year))
       .then((loaded) => {
@@ -82,6 +70,25 @@ export default function ResetLabHoursPanel() {
       cancelled = true;
     };
   }, [year, loadVersion]);
+
+  const handleYearChange = (value) => {
+    setYear(value);
+    setMembers([]);
+    setMembersError(null);
+    setMembersLoading(Boolean(value));
+    setMemberSearch("");
+    setSelectedIds([]);
+    setPreview(null);
+    setPreviewError(null);
+    setResetResult(null);
+  };
+
+  const handleRetry = () => {
+    setMembers([]);
+    setMembersError(null);
+    setMembersLoading(true);
+    setLoadVersion((current) => current + 1);
+  };
 
   const filteredMembers = useMemo(() => {
     const term = memberSearch.trim().toLowerCase();
@@ -202,7 +209,7 @@ export default function ResetLabHoursPanel() {
           <Select
             id="reset-year"
             value={year}
-            onChange={(event) => setYear(event.target.value)}
+            onChange={(event) => handleYearChange(event.target.value)}
           >
             <option value="">Select year</option>
             {YEARS.map((value) => (
@@ -227,7 +234,7 @@ export default function ResetLabHoursPanel() {
           <ErrorState
             error={membersError}
             title="Members could not be loaded"
-            onRetry={() => setLoadVersion((current) => current + 1)}
+            onRetry={handleRetry}
             compact
           />
         ) : (
