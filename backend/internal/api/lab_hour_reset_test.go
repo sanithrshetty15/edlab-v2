@@ -292,3 +292,81 @@ func TestLabHourListTotalSecondsMatchesSummary(t *testing.T) {
 		t.Fatalf("list total_seconds %v must equal summary all-time %v", listed["total_seconds"], summaryTotal)
 	}
 }
+
+func labHourFindExportRow(t *testing.T, rows []any, name string) map[string]any {
+	t.Helper()
+	for _, item := range rows {
+		row, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if row["name"] == name {
+			return row
+		}
+	}
+	t.Fatalf("export row for %q not found", name)
+	return nil
+}
+
+func TestLabHourExportIncludesZeroHourAndIgnoresReset(t *testing.T) {
+	env := newDoorTestEnv(t)
+	loc := labHourLoc(t)
+	activeName := labHourUnique("Export Active Member")
+	zeroName := labHourUnique("Export Zero Member")
+	m1 := labHourCreateMember(t, env, activeName, labHourUnique("LABH"), 2)
+	labHourCreateMember(t, env, zeroName, labHourUnique("LABH"), 2)
+	labHourCreateAttendanceLog(t, env, m1, time.Date(2026, 11, 1, 10, 0, 0, 0, loc), time.Date(2026, 11, 1, 12, 0, 0, 0, loc))
+	labHourInsertReset(t, env, m1, time.Date(2026, 11, 1, 11, 0, 0, 0, loc), 7200)
+
+	recorder := env.request(t, http.MethodGet, "/api/v1/settings/attendance-export?academic_year=2", env.adminToken, "", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("export status = %d body = %s", recorder.Code, recorder.Body.String())
+	}
+	result := authTestDecode[map[string]any](t, recorder)
+	rows := result["rows"].([]any)
+
+	active := labHourFindExportRow(t, rows, activeName)
+	if active["total_seconds"] != float64(7200) {
+		t.Fatalf("export must ignore resets, expected 7200, got %v", active["total_seconds"])
+	}
+	zero := labHourFindExportRow(t, rows, zeroName)
+	if zero["total_seconds"] != float64(0) {
+		t.Fatalf("zero-hour member export expected 0, got %v", zero["total_seconds"])
+	}
+}
+
+func TestLabHourExportClipsToDateRange(t *testing.T) {
+	env := newDoorTestEnv(t)
+	loc := labHourLoc(t)
+	name := labHourUnique("Export Range Member")
+	m := labHourCreateMember(t, env, name, labHourUnique("LABH"), 2)
+	labHourCreateAttendanceLog(t, env, m, time.Date(2026, 11, 1, 10, 0, 0, 0, loc), time.Date(2026, 11, 1, 14, 0, 0, 0, loc))
+
+	inRange := env.request(t, http.MethodGet, "/api/v1/settings/attendance-export?academic_year=2&date_from=2026-11-01&date_to=2026-11-01", env.adminToken, "", nil)
+	if inRange.Code != http.StatusOK {
+		t.Fatalf("export in range status = %d body = %s", inRange.Code, inRange.Body.String())
+	}
+	inRows := authTestDecode[map[string]any](t, inRange)["rows"].([]any)
+	inRow := labHourFindExportRow(t, inRows, name)
+	if inRow["total_seconds"] != float64(14400) {
+		t.Fatalf("expected 14400 within date range, got %v", inRow["total_seconds"])
+	}
+
+	outRange := env.request(t, http.MethodGet, "/api/v1/settings/attendance-export?academic_year=2&date_from=2026-11-02&date_to=2026-11-02", env.adminToken, "", nil)
+	if outRange.Code != http.StatusOK {
+		t.Fatalf("export out of range status = %d body = %s", outRange.Code, outRange.Body.String())
+	}
+	outRows := authTestDecode[map[string]any](t, outRange)["rows"].([]any)
+	outRow := labHourFindExportRow(t, outRows, name)
+	if outRow["total_seconds"] != float64(0) {
+		t.Fatalf("expected 0 outside date range, got %v", outRow["total_seconds"])
+	}
+}
+
+func TestLabHourExportRejectsNonAdmin(t *testing.T) {
+	env := newDoorTestEnv(t)
+	recorder := env.request(t, http.MethodGet, "/api/v1/settings/attendance-export?academic_year=2", env.memberToken, "", nil)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("non-admin export status = %d body = %s", recorder.Code, recorder.Body.String())
+	}
+}

@@ -62,7 +62,7 @@ func (s *Server) attendanceExport(c *gin.Context) {
 		SELECT m.name, m.usn,
 		       COALESCE(SUM(GREATEST(0, EXTRACT(EPOCH FROM (
 		           LEAST(a.exit_time, $2) - GREATEST(a.entry_time, $1)
-		       )))), 0)::bigint AS total_seconds
+		       )))) FILTER (WHERE a.id IS NOT NULL), 0)::bigint AS total_seconds
 		FROM members m
 		LEFT JOIN attendance_logs a ON a.member_id = m.id
 		    AND a.exit_time IS NOT NULL AND a.exit_time > a.entry_time
