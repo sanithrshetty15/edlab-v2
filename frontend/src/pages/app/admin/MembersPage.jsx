@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { membersManagementApi } from "../../../api/services";
 import { useApiResource } from "../../../hooks/useApiResource";
 import AddMemberDialog from "./AddMemberDialog";
@@ -34,6 +34,7 @@ import {
 } from "../../../components/app/AppIcons";
 import {
   formatDate,
+  formatHoursMinutes,
   formatRelative,
   safeHttpUrl,
   titleCase,
@@ -46,6 +47,14 @@ const STATUS_OPTIONS = [
   { value: "inactive", label: "Inactive" },
   { value: "deactivated", label: "Deactivated" },
 ];
+
+function MemberStatusBadge({ status }) {
+  return (
+    <StatusBadge status={status}>
+      {status === "pending_enrollment" ? "Awaiting fingerprint" : undefined}
+    </StatusBadge>
+  );
+}
 
 function EditMemberDialog({ member, onClose, onSaved }) {
   const [name, setName] = useState(member.name || "");
@@ -222,7 +231,6 @@ function EditMemberDialog({ member, onClose, onSaved }) {
 
 function MemberDetail({
   member,
-  enrollment,
   loading,
   error,
   onClose,
@@ -233,6 +241,47 @@ function MemberDetail({
   onStatusChange,
   statusBusy,
 }) {
+  const [summary, setSummary] = useState(null);
+  const [summaryResetAt, setSummaryResetAt] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState(null);
+  const memberId = member?.id;
+
+  const fetchSummary = useCallback(async () => {
+    if (!memberId) return;
+    setSummary(null);
+    setSummaryResetAt(null);
+    setSummaryError(null);
+    setSummaryLoading(true);
+    try {
+      const result = await membersManagementApi.attendanceSummary(memberId);
+      setSummary(result.summary);
+      setSummaryResetAt(result.reset_at || null);
+    } catch (fetchError) {
+      setSummaryError(fetchError);
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [memberId]);
+
+  useEffect(() => {
+    if (!memberId) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      fetchSummary();
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchSummary, memberId]);
+
+  const labHourItems = summary
+    ? [
+        { label: "Since last reset", value: formatHoursMinutes(summary.AllTimeSeconds) },
+        { label: "Today", value: formatHoursMinutes(summary.TodaySeconds) },
+        { label: "This week", value: formatHoursMinutes(summary.ThisWeekSeconds) },
+        { label: "This month", value: formatHoursMinutes(summary.ThisMonthSeconds) },
+        ...(summaryResetAt ? [{ label: "Last reset", value: formatDate(summaryResetAt) }] : []),
+      ]
+    : [];
+
   return (
     <Modal
       open
@@ -270,23 +319,28 @@ function MemberDetail({
             <Avatar name={member.name} size="lg" />
             <div>
               <div className="lab-member-detail__badges">
-                <StatusBadge status={member.status}>
-                  {member.status === "pending_enrollment" ? "Awaiting fingerprint" : undefined}
-                </StatusBadge>
-                {member.status === "pending_enrollment" && (
-                  <Badge tone="warning">
-                    {enrollment?.status
-                      ? `Enrollment: ${titleCase(enrollment.status)}`
-                      : "Enrollment not started"}
-                  </Badge>
-                )}
-                {member.must_change_password && <Badge tone="warning">Password reset required</Badge>}
-                {member.phone_verified && <Badge tone="success">Phone verified</Badge>}
+                <MemberStatusBadge status={member.status} />
               </div>
               <p className="lab-muted lab-small">
                 Member since {formatDate(member.created_at)}
               </p>
             </div>
+          </div>
+
+          <div className="lab-member-detail__section">
+            <h3>Lab hours</h3>
+            {summaryLoading ? (
+              <LoadingState rows={2} compact label="Loading lab hours" />
+            ) : summaryError ? (
+              <ErrorState
+                error={summaryError}
+                title="Lab hours could not be loaded"
+                onRetry={fetchSummary}
+                compact
+              />
+            ) : summary ? (
+              <DefinitionList items={labHourItems} />
+            ) : null}
           </div>
 
           <div className="lab-member-detail__section">
@@ -409,7 +463,6 @@ export default function MembersPage() {
   const [filters, setFilters] = useState({ search: "", status: "", year: "", page: 1 });
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
-  const [detailEnrollment, setDetailEnrollment] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -437,14 +490,12 @@ export default function MembersPage() {
   const loadMember = async (id) => {
     setSelectedId(id);
     setDetail(null);
-    setDetailEnrollment(null);
     setDetailLoading(true);
     setDetailError(null);
     try {
       const result = await membersManagementApi.get(id);
       setDetail(result.member);
-      setDetailEnrollment(result.enrollment || null);
-    } catch (error) {
+      } catch (error) {
       setDetailError(error);
     } finally {
       setDetailLoading(false);
@@ -455,7 +506,6 @@ export default function MembersPage() {
     if (!selectedId) return;
     const result = await membersManagementApi.get(selectedId);
     setDetail(result.member);
-    setDetailEnrollment(result.enrollment || null);
   };
 
   const handleStatusChange = async (status) => {
@@ -590,75 +640,66 @@ export default function MembersPage() {
                 <thead>
                   <tr>
                     <th>Member</th>
-                    <th>Academic</th>
+                    <th>Year</th>
+                    <th className="lab-col-branch">Branch / Section</th>
                     <th>Status</th>
-                    <th>Account</th>
-                    <th>Joined</th>
+                    <th>Hours</th>
+                    <th className="lab-col-joined">Joined</th>
                     <th aria-label="Actions" />
                   </tr>
                 </thead>
                 <tbody>
                   {members.map((member) => (
-                    <tr key={member.id}>
+                    <tr
+                      key={member.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`View ${member.name}`}
+                      onClick={() => loadMember(member.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          loadMember(member.id);
+                        }
+                      }}
+                    >
                       <td>
                         <div className="lab-member-cell">
                           <Avatar name={member.name} size="sm" />
                           <div>
                             <strong>{member.name}</strong>
-                            <span>{member.login_id || member.email}</span>
+                            <span>
+                              {member.usn ||
+                                (member.roll_number ? `Roll ${member.roll_number}` : "No USN")}
+                            </span>
                           </div>
                         </div>
                       </td>
-                      <td>
-                        <div className="lab-member-academic">
-                          <span>
-                            {member.usn ||
-                              (member.roll_number ? `Roll ${member.roll_number}` : "No identifier")}
-                          </span>
-                          <small>
-                            {member.academic_year ? `Year ${member.academic_year}` : "Year —"}
-                            {member.branch ? ` · ${member.branch}` : ""}
-                          </small>
-                        </div>
+                      <td>{member.academic_year ? `Year ${member.academic_year}` : "—"}</td>
+                      <td className="lab-col-branch">
+                        {member.branch || "—"}
+                        {member.section ? ` · ${member.section}` : ""}
                       </td>
                       <td>
-                        <StatusBadge status={member.status}>
-                          {member.status === "pending_enrollment"
-                            ? "Awaiting fingerprint"
-                            : undefined}
-                        </StatusBadge>
+                        <MemberStatusBadge status={member.status} />
                       </td>
-                      <td>
-                        <div className="lab-member-account">
-                          {member.status === "pending_enrollment" ? (
-                            <Badge tone="warning">
-                              {member.enrollment_status
-                                ? titleCase(member.enrollment_status.replaceAll("_", " "))
-                                : "Enrollment not started"}
-                            </Badge>
-                          ) : (
-                            <Badge tone={member.must_change_password ? "warning" : "success"}>
-                              {member.must_change_password ? "Reset pending" : "Password set"}
-                            </Badge>
-                          )}
-                          {member.phone_verified && <Badge tone="info">Phone verified</Badge>}
-                        </div>
-                      </td>
-                      <td>{formatDate(member.created_at)}</td>
+                      <td>{formatHoursMinutes(member.total_seconds)}</td>
+                      <td className="lab-col-joined">{formatDate(member.created_at)}</td>
                       <td>
                         <div className="lab-member-row-actions">
                           {member.status === "pending_enrollment" && (
                             <AppButton
                               variant="outline"
                               size="sm"
-                              onClick={() => setAdding({ resumeMember: member })}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setAdding({ resumeMember: member });
+                              }}
+                              onKeyDown={(event) => event.stopPropagation()}
                             >
                               Resume enrollment
                             </AppButton>
                           )}
-                          <AppButton variant="ghost" size="sm" onClick={() => loadMember(member.id)}>
-                            View
-                          </AppButton>
                         </div>
                       </td>
                     </tr>
@@ -683,14 +724,12 @@ export default function MembersPage() {
       {(selectedId || detailLoading) && (
         <MemberDetail
           member={detail}
-          enrollment={detailEnrollment}
           loading={detailLoading}
           error={detailError}
           statusBusy={actionBusy}
           onClose={() => {
             setSelectedId(null);
             setDetail(null);
-            setDetailEnrollment(null);
             setDetailError(null);
           }}
           onEdit={() => setEditing(detail)}
@@ -698,7 +737,6 @@ export default function MembersPage() {
             const pendingMember = detail;
             setSelectedId(null);
             setDetail(null);
-            setDetailEnrollment(null);
             setDetailError(null);
             setAdding({ resumeMember: pendingMember });
           }}

@@ -74,6 +74,8 @@ export const membersManagementApi = {
   retryRegistrationEmail: (id) =>
     api.post(`${BASE}/members-management/${id}/registration-email/retry`, {}),
   deactivate: (id) => api.delete(`${BASE}/members-management/${id}`),
+  attendanceSummary: (id) =>
+    api.get(`${BASE}/members-management/${id}/attendance-summary?range=all`),
 };
 
 export const devicesApi = {

@@ -87,6 +87,15 @@ export function formatNumber(value) {
   return new Intl.NumberFormat("en-IN").format(number);
 }
 
+export function formatHoursMinutes(value) {
+  const seconds = Math.max(0, Number(value) || 0);
+  const totalMinutes = Math.floor(seconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes}m`;
+  return `${hours}h ${minutes}m`;
+}
+
 export function toIsoDate(date) {
   const value = date instanceof Date ? date : toDate(date);
   if (!value) return "";

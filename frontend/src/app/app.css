@@ -2051,6 +2051,17 @@ body.password-mode::selection {
   margin-right: 0.25rem;
 }
 
+@media (max-width: 960px) {
+  .lab-table--members {
+    min-width: 42rem;
+  }
+
+  .lab-table--members .lab-col-branch,
+  .lab-table--members .lab-col-joined {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   .lab-table--members {
     min-width: initial;
