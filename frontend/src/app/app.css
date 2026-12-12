@@ -3870,7 +3870,47 @@ a.lab-activity__title:hover {
   margin-top: 1rem;
 }
 
-.lab-admin-identity {
+.lab-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.lab-settings-actions .lab-button {
+  margin-top: 0;
+}
+
+.lab-settings-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.lab-settings-checklist__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.lab-settings-checklist__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  overflow-y: auto;
+  max-height: 15rem;
+  border: 1px solid var(--lab-line);
+  border-radius: var(--lab-radius-sm);
+  background: rgba(255, 255, 255, 0.018);
+  padding: 0.75rem;
+}
+
+.lab-settings-checklist__list .lab-checkbox {
+  display: flex;
+}
+
+.lab-profile-grid,
+.lab-settings-grid {
   overflow: hidden;
 }
 

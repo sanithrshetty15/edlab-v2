@@ -3,6 +3,8 @@ import { authApi } from "../../api/services";
 import { useAuth } from "../../auth/context";
 import { AppLink } from "../../components/app/Link";
 import PasswordForm from "../../components/app/PasswordForm";
+import DownloadDataPanel from "../../components/settings/DownloadDataPanel";
+import ResetLabHoursPanel from "../../components/settings/ResetLabHoursPanel";
 import {
   Alert,
   AppButton,
@@ -157,6 +159,13 @@ export default function SettingsPage() {
               Connect Gmail
             </AppButton>
           </Panel>
+        )}
+
+        {auth.isAdmin && (
+          <>
+            <ResetLabHoursPanel />
+            <DownloadDataPanel />
+          </>
         )}
 
         <Panel title="Security" subtitle="Choose a strong password unique to Edwins Lab.">

@@ -76,6 +76,13 @@ export const membersManagementApi = {
   deactivate: (id) => api.delete(`${BASE}/members-management/${id}`),
   attendanceSummary: (id) =>
     api.get(`${BASE}/members-management/${id}/attendance-summary?range=all`),
+  resetLabHours: (payload) =>
+    api.post(`${BASE}/members-management/reset-lab-hours`, payload),
+};
+
+export const settingsApi = {
+  attendanceExport: (params) =>
+    api.get(`${BASE}/settings/attendance-export`, { query: params }),
 };
 
 export const devicesApi = {

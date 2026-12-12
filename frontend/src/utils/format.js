@@ -31,6 +31,22 @@ export function formatDateTime(value) {
   }).format(date);
 }
 
+export const LAB_TIME_ZONE = "Asia/Kolkata";
+
+export function formatLabDateTime(value) {
+  const date = toDate(value);
+  if (!date) return "—";
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: LAB_TIME_ZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(date);
+}
+
 export function formatTime(value) {
   const date = toDate(value);
   if (!date) return "—";
