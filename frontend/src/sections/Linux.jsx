@@ -1,16 +1,46 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Container, SectionHeading } from "../components/common";
-import { ArrowUpRight, Sparkle, Terminal } from "../components/common/Icons";
-import TuxArtwork from "../components/tux/TuxArtwork";
+import { ArrowUpRight } from "../components/common/Icons";
 import { useReveal } from "../hooks/useReveal";
 import { useParallax } from "../hooks/useParallax";
 import { linux } from "../content/labContent";
 
+const TuxStage = lazy(() => import("../components/tux/TuxStage"));
+
+function TuxPlaceholder() {
+  return (
+    <div className="linux-stage__placeholder">
+      <span className="linux-stage__placeholder-dot" aria-hidden="true" />
+      Loading 3D Tux
+    </div>
+  );
+}
+
 export default function Linux() {
   const revealRef = useReveal();
   const stageRef = useParallax({ distance: 26, triggerRef: revealRef });
+  const tuxGateRef = useRef(null);
   const [activeId, setActiveId] = useState(linux.topics[0].id);
+  const [tuxMounted, setTuxMounted] = useState(false);
   const tabRefs = useRef([]);
+
+  useEffect(() => {
+    const node = tuxGateRef.current;
+    if (!node) return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setTuxMounted(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "400px 0px" },
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const activeIndex = linux.topics.findIndex((topic) => topic.id === activeId);
   const activeTopic = linux.topics[activeIndex] ?? linux.topics[0];
@@ -145,34 +175,16 @@ export default function Linux() {
           <div data-reveal className="order-1 lg:order-2">
             <div ref={stageRef}>
               <div
+                ref={tuxGateRef}
                 className="linux-stage relative mx-auto w-full max-w-[560px]"
-                data-tux-tracking
               >
-                <div className="linux-stage__halo" aria-hidden="true" />
-                <div className="linux-stage__ring" aria-hidden="true" />
-                <div className="linux-stage__ring linux-stage__ring--small" aria-hidden="true" />
-                <div className="linux-stage__dots" aria-hidden="true" />
-
-                <TuxArtwork
-                  className="relative z-10 mx-auto w-[78%] max-w-[400px] drop-shadow-[0_30px_50px_rgba(0,0,0,0.28)]"
-                  activePart={activeTopic.part}
-                  interactive
-                  title={`Classic Tux illustration, ${activeTopic.title.toLowerCase()} highlighted`}
-                />
-
-                <div className="linux-stage__label linux-stage__label--top">
-                  <Sparkle className="h-3.5 w-3.5" />
-                  Tux
-                </div>
-                <div className="linux-stage__label linux-stage__label--bottom">
-                  <Terminal className="h-3.5 w-3.5" />
-                  Terminal ready
-                </div>
-
-                <div className="linux-stage__prompt" aria-hidden="true">
-                  <span className="text-maze-lime">$</span> learn --build --share
-                  <span className="linux-caret" />
-                </div>
+                {tuxMounted ? (
+                  <Suspense fallback={<TuxPlaceholder />}>
+                    <TuxStage />
+                  </Suspense>
+                ) : (
+                  <TuxPlaceholder />
+                )}
               </div>
             </div>
           </div>

@@ -1,29 +1,227 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Container, Button } from "../components/common";
 import { ArrowDown, ArrowRight, ArrowUpRight } from "../components/common/Icons";
-import TuxStage from "../components/tux/TuxStage";
 import { hero } from "../content/labContent";
 import { gsap, SITE_REVEAL_EVENT } from "../utils/animations";
 import { prefersReducedMotion } from "../utils/reducedMotion";
 import { navigate } from "../utils/router";
+
+const HERO_PHRASES = [
+  "Build. Explore. Contribute.",
+  "Where curiosity meets open source.",
+  "A student space to explore technology.",
+  "Test ideas. Build together.",
+  "Linux. Open source. Hands-on.",
+  "Contribute what you learn.",
+];
+
+const TYPE_INTERVAL = 55;
+const HOLD_INTERVAL = 2200;
+const DELETE_INTERVAL = 22;
+const POINTER_POINTS = 36;
+const MAX_PIXEL_RATIO = 1.5;
+
+function TypedHeadline({ phrases }) {
+  const [reducedMotion] = useState(prefersReducedMotion);
+  const [phraseIndex, setPhraseIndex] = useState(0);
+  const [text, setText] = useState(() => (reducedMotion ? phrases[0] : ""));
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (reducedMotion) return undefined;
+
+    const phrase = phrases[phraseIndex] ?? "";
+
+    if (!deleting) {
+      if (text.length < phrase.length) {
+        const timeout = window.setTimeout(() => {
+          setText(phrase.slice(0, text.length + 1));
+        }, TYPE_INTERVAL);
+        return () => window.clearTimeout(timeout);
+      }
+
+      const timeout = window.setTimeout(() => setDeleting(true), HOLD_INTERVAL);
+      return () => window.clearTimeout(timeout);
+    }
+
+    if (text.length > 0) {
+      const timeout = window.setTimeout(() => {
+        setText(phrase.slice(0, text.length - 1));
+      }, DELETE_INTERVAL);
+      return () => window.clearTimeout(timeout);
+    }
+
+    const timeout = window.setTimeout(() => {
+      setPhraseIndex((index) => (index + 1) % phrases.length);
+      setDeleting(false);
+    }, 220);
+    return () => window.clearTimeout(timeout);
+  }, [deleting, phraseIndex, phrases, reducedMotion, text]);
+
+  return (
+    <h1 id="hero-title" className="hero__headline" data-hero-headline>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {phrases[phraseIndex]}
+      </span>
+      <span className="hero__headline-text" aria-hidden="true">
+        {text}
+        <span className="hero__caret" aria-hidden="true" />
+      </span>
+    </h1>
+  );
+}
+
+function InkCursor({ sectionRef }) {
+  const canvasRef = useRef(null);
+  const [reducedMotion] = useState(prefersReducedMotion);
+
+  useEffect(() => {
+    if (reducedMotion) return undefined;
+
+    const section = sectionRef.current;
+    const canvas = canvasRef.current;
+    if (!section || !canvas) return undefined;
+
+    const context = canvas.getContext("2d");
+    if (!context) return undefined;
+
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    const points = Array.from({ length: POINTER_POINTS }, () => ({ x: 0, y: 0 }));
+    const target = { x: 0, y: 0 };
+    let width = 0;
+    let height = 0;
+    let hasPointer = false;
+    let inView = true;
+    let running = false;
+    let frameId = 0;
+
+    const resize = () => {
+      const rect = section.getBoundingClientRect();
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      canvas.width = Math.round(width * pixelRatio);
+      canvas.height = Math.round(height * pixelRatio);
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      context.fillStyle = "#000000";
+      context.fillRect(0, 0, width, height);
+    };
+
+    const render = () => {
+      if (!running) return;
+      frameId = requestAnimationFrame(render);
+      if (document.hidden || !hasPointer) return;
+
+      context.fillStyle = "#000000";
+      context.fillRect(0, 0, width, height);
+      context.fillStyle = "#ffffff";
+
+      const newest = points[0];
+      newest.x += (target.x - newest.x) * 0.4;
+      newest.y += (target.y - newest.y) * 0.4;
+
+      for (let index = 1; index < points.length; index += 1) {
+        const previous = points[index - 1];
+        const point = points[index];
+        point.x += (previous.x - point.x) * 0.62;
+        point.y += (previous.y - point.y) * 0.62;
+      }
+
+      points.forEach((point, index) => {
+        const freshness = 1 - index / points.length;
+        const radius = 3 + 30 * freshness;
+        context.beginPath();
+        context.arc(point.x, point.y, radius, 0, Math.PI * 2);
+        context.fill();
+      });
+    };
+
+    const start = () => {
+      if (running) return;
+      running = true;
+      frameId = requestAnimationFrame(render);
+    };
+
+    const stop = () => {
+      running = false;
+      cancelAnimationFrame(frameId);
+    };
+
+    const sync = () => {
+      if (inView && !document.hidden) {
+        start();
+      } else {
+        stop();
+      }
+    };
+
+    const onPointer = (event) => {
+      const rect = section.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
+
+      target.x = x;
+      target.y = y;
+
+      if (!hasPointer) {
+        hasPointer = true;
+        points.forEach((point) => {
+          point.x = x;
+          point.y = y;
+        });
+      }
+    };
+
+    const onVisibility = () => {
+      sync();
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        inView = entries[0]?.isIntersecting ?? false;
+        sync();
+      },
+      { threshold: 0 },
+    );
+
+    const resizeObserver = new ResizeObserver(resize);
+
+    resize();
+    observer.observe(section);
+    resizeObserver.observe(section);
+    section.addEventListener("pointermove", onPointer, { passive: true });
+    section.addEventListener("pointerdown", onPointer, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    sync();
+
+    return () => {
+      stop();
+      observer.disconnect();
+      resizeObserver.disconnect();
+      section.removeEventListener("pointermove", onPointer);
+      section.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [reducedMotion, sectionRef]);
+
+  if (reducedMotion) return null;
+
+  return <canvas ref={canvasRef} className="hero__ink" aria-hidden="true" />;
+}
 
 export default function Hero() {
   const sectionRef = useRef(null);
 
   useLayoutEffect(() => {
     if (prefersReducedMotion()) {
-      // For reduced motion users, show all content immediately
       const section = sectionRef.current;
       if (section) {
         const select = gsap.utils.selector(section);
         const targets = [
-          select("[data-hero-eyebrow]"),
-          select("[data-hero-title] > span"),
-          select("[data-hero-body]"),
+          select("[data-hero-headline]"),
           select("[data-hero-actions] > *"),
           select("[data-hero-chip]"),
           select("[data-hero-foot]"),
-          select("[data-hero-stage-inner]"),
         ];
         targets.forEach(
           (t) =>
@@ -42,40 +240,20 @@ export default function Hero() {
     if (!section) return undefined;
 
     const select = gsap.utils.selector(section);
-    const eyebrow = select("[data-hero-eyebrow]");
-    const titleLines = select("[data-hero-title] > span");
-    const body = select("[data-hero-body]");
+    const headline = select("[data-hero-headline]");
     const actions = select("[data-hero-actions] > *");
     const chips = select("[data-hero-chip]");
     const foot = select("[data-hero-foot]");
-    const stageFrame = select("[data-hero-stage]");
-    const stageInner = select("[data-hero-stage-inner]");
-    // The copy wrapper is display:contents on small screens, so the parallax
-    // moves its children instead of the wrapper.
-    const copyParts = select("[data-hero-copy] > *");
+    const layoutParts = select("[data-hero-layout] > *");
     const grid = select(".hero__grid");
-    const halo = select(".tux-stage__halo");
 
-    // Set initial VISIBLE state: the entrance only animates position/scale, so
-    // content stays readable even if the intro never fires.
-    const hiddenTargets = [
-      eyebrow,
-      titleLines,
-      body,
-      actions,
-      chips,
-      foot,
-      stageInner,
-    ];
+    const hiddenTargets = [headline, actions, chips, foot];
     gsap.set(hiddenTargets, { autoAlpha: 1 });
 
-    gsap.set(eyebrow, { y: 12 });
-    gsap.set(titleLines, { y: 26 });
-    gsap.set(body, { y: 18 });
+    gsap.set(headline, { y: 26 });
     gsap.set(actions, { y: 16 });
     gsap.set(chips, { y: 12 });
     gsap.set(foot, { y: 10 });
-    gsap.set(stageInner, { y: 22, scale: 0.97 });
 
     let timeline;
     let scrollTimeline;
@@ -92,9 +270,6 @@ export default function Hero() {
       timeline = gsap.timeline({
         defaults: { ease: "power3.out" },
         onComplete: () => {
-          // One ScrollTrigger drives the whole hero exit: copy drifts up and
-          // fades back, the Tux frame rises while easing down in scale, and the
-          // grid/glow recede. The 3D model keeps its own internal scroll drift.
           scrollTimeline = gsap.timeline({
             defaults: { ease: "none" },
             scrollTrigger: {
@@ -106,21 +281,16 @@ export default function Hero() {
           });
 
           scrollTimeline
-            .to(copyParts, { yPercent: -6, autoAlpha: 0.6 }, 0)
-            .to(stageFrame, { yPercent: -7, scale: 0.94 }, 0)
-            .to(grid, { autoAlpha: 0.45 }, 0)
-            .to(halo, { scale: 1.06 }, 0);
+            .to(layoutParts, { yPercent: -6, autoAlpha: 0.55 }, 0)
+            .to(grid, { autoAlpha: 0.45 }, 0);
         },
       });
 
       timeline
-        .to(eyebrow, { autoAlpha: 1, y: 0, duration: 0.55 }, 0)
-        .to(titleLines, { autoAlpha: 1, y: 0, duration: 0.85, stagger: 0.09 }, 0.08)
-        .to(stageInner, { autoAlpha: 1, y: 0, scale: 1, duration: 1.1 }, 0.16)
-        .to(body, { autoAlpha: 1, y: 0, duration: 0.7 }, 0.38)
-        .to(actions, { autoAlpha: 1, y: 0, duration: 0.6, stagger: 0.07 }, 0.54)
-        .to(chips, { autoAlpha: 1, y: 0, duration: 0.5, stagger: 0.05 }, 0.72)
-        .to(foot, { autoAlpha: 1, y: 0, duration: 0.55 }, 0.84);
+        .to(headline, { autoAlpha: 1, y: 0, duration: 0.9 }, 0)
+        .to(actions, { autoAlpha: 1, y: 0, duration: 0.6, stagger: 0.07 }, 0.3)
+        .to(chips, { autoAlpha: 1, y: 0, duration: 0.5, stagger: 0.05 }, 0.48)
+        .to(foot, { autoAlpha: 1, y: 0, duration: 0.55 }, 0.6);
     };
 
     const introActive = Boolean(
@@ -140,7 +310,6 @@ export default function Hero() {
       timeline?.kill();
       scrollTimeline?.scrollTrigger?.kill();
       scrollTimeline?.kill();
-      // Always ensure content is visible on unmount
       gsap.set(hiddenTargets, {
         clearProps: "opacity,visibility,transform",
         autoAlpha: 1,
@@ -155,86 +324,58 @@ export default function Hero() {
       aria-labelledby="hero-title"
     >
       <div className="hero__grid" aria-hidden="true" />
+      <InkCursor sectionRef={sectionRef} />
 
       <Container className="hero__inner relative z-10">
-        <div className="hero__layout">
-          <div className="hero__copy" data-hero-copy>
-            <div className="hero__lead">
-              <p className="hero__eyebrow" data-hero-eyebrow>
-                <span className="hero__eyebrow-dot" aria-hidden="true" />
-                <span className="orbitron-text font-orbitron text-maze-lime uppercase tracking-wider">
-                  {hero.eyebrow}
-                </span>
-              </p>
-
-              <h1 id="hero-title" className="hero__title" data-hero-title>
-                {hero.titleLines.map((line) => (
-                  <span key={line} className="hero__title-line orbitron-text">
-                    {line}
-                  </span>
-                ))}
-                <span className="hero__subtitle">
-                  <span className="hero__subtitle-line" aria-hidden="true" />
-                  {hero.subtitle}
-                </span>
-              </h1>
-            </div>
-
-            <div className="hero__rest">
-              <p className="hero__body" data-hero-body>
-                <span className="poppins-text">{hero.body}</span>
-              </p>
-
-              <div className="hero__actions" data-hero-actions>
-                <Button
-                  href={hero.primaryCta.href}
-                  variant="primary"
-                  size="lg"
-                  className="hero__cta hero__cta--primary"
-                  onClick={(event) => {
-                    if (
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    ) {
-                      return;
-                    }
-                    event.preventDefault();
-                    navigate(hero.primaryCta.href);
-                  }}
-                >
-                  <span className="hero__play" aria-hidden="true">
-                    <ArrowRight className="hero__play-icon" />
-                  </span>
-                  {hero.primaryCta.label}
-                </Button>
-                <Button
-                  href={hero.secondaryCta.href}
-                  variant="outline"
-                  size="lg"
-                  className="hero__cta hero__cta--secondary"
-                >
-                  {hero.secondaryCta.label}
-                  <ArrowUpRight className="hero__cta-arrow" />
-                </Button>
-              </div>
-
-              <ul className="hero__chips">
-                {hero.chips.map((chip) => (
-                  <li key={chip} className="hero__chip" data-hero-chip>
-                    <span className="hero__chip-dot" aria-hidden="true" />
-                    {chip}
-                  </li>
-                ))}
-              </ul>
-            </div>
+        <div className="hero__layout" data-hero-layout>
+          <div className="hero__lead">
+            <TypedHeadline phrases={HERO_PHRASES} />
           </div>
 
-          <div className="hero__stage" data-hero-stage>
-            <div className="hero__stage-inner" data-hero-stage-inner>
-              <TuxStage />
+          <div className="hero__rest">
+            <div className="hero__actions" data-hero-actions>
+              <Button
+                href={hero.primaryCta.href}
+                variant="primary"
+                size="lg"
+                className="hero__cta hero__cta--primary"
+                onClick={(event) => {
+                  if (
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  navigate(hero.primaryCta.href);
+                }}
+              >
+                <span className="hero__play" aria-hidden="true">
+                  <ArrowRight className="hero__play-icon" />
+                </span>
+                {hero.primaryCta.label}
+              </Button>
+              <Button
+                href={hero.secondaryCta.href}
+                variant="outline"
+                size="lg"
+                className="hero__cta hero__cta--secondary"
+              >
+                {hero.secondaryCta.label}
+                <ArrowUpRight className="hero__cta-arrow" />
+              </Button>
             </div>
+
+            <ul className="hero__chips">
+              {hero.chips.map((chip) => (
+                <li key={chip} className="hero__chip" data-hero-chip>
+                  <span className="hero__chip-dot" aria-hidden="true" />
+                  {chip}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
 
@@ -246,7 +387,6 @@ export default function Hero() {
             <span>Scroll to explore</span>
             <ArrowDown className="hero__scroll-arrow" />
           </a>
-          <p className="hero__meta">Edwins Lab / Open source practice</p>
         </div>
       </Container>
     </section>

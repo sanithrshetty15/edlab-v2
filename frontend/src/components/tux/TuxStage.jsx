@@ -1,5 +1,4 @@
 import { Component, Suspense, lazy, useCallback, useState } from "react";
-import TuxArtwork from "./TuxArtwork";
 
 const Tux3D = lazy(() => import("./Tux3D"));
 
@@ -49,23 +48,10 @@ export default function TuxStage({ className = "" }) {
   }, []);
 
   const show3D = webglAvailable && !renderFailed;
-  // The illustrated Tux doubles as the loading state and the error fallback.
-  const showArtwork = !show3D || !modelReady;
 
   return (
     <div className={`tux-stage ${className}`}>
-      {/* Subtle lime halo and decorative rings - behind canvas (z-index 0) */}
-      <div className="tux-stage__halo" aria-hidden="true" />
-      <div
-        className="tux-stage__ring tux-stage__ring--outer"
-        aria-hidden="true"
-      />
-      <div
-        className="tux-stage__ring tux-stage__ring--inner"
-        aria-hidden="true"
-      />
-
-      <div className="tux-stage__canvas" data-tux-tracking>
+      <div className="tux-stage__canvas">
         {show3D && (
           <Suspense fallback={null}>
             <TuxErrorBoundary fallback={null}>
@@ -74,29 +60,13 @@ export default function TuxStage({ className = "" }) {
           </Suspense>
         )}
 
-        {showArtwork && (
-          <div
-            className={`tux-stage__fallback${
-              show3D ? " tux-stage__fallback--overlay" : ""
-            }`}
-          >
-            <TuxArtwork
-              title={
-                show3D
-                  ? "Classic Tux, loading the interactive 3D model"
-                  : "Classic Tux illustration"
-              }
-              interactive
-            />
+        {!modelReady && (
+          <div className="tux-stage__placeholder">
+            <span className="tux-stage__placeholder-dot" aria-hidden="true" />
+            {show3D ? "Loading 3D Tux" : "3D view unavailable"}
           </div>
         )}
       </div>
-
-      {!show3D && (
-        <p className="sr-only">
-          3D view is unavailable in this browser. Showing the illustrated Tux.
-        </p>
-      )}
     </div>
   );
 }
