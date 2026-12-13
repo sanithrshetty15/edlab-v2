@@ -24,6 +24,8 @@ const INK_FADE_MS = 500;
 const INK_IDLE_MS = 120;
 const INK_GROW_MS = 80;
 const INK_MOVE_THRESHOLD_SQ = 9;
+const INK_BASE_RADIUS = 2;
+const INK_EXTRA_RADIUS = 46;
 
 function TypedHeadline({ phrases }) {
   const [reducedMotion] = useState(prefersReducedMotion);
@@ -89,6 +91,8 @@ function InkCursor({ sectionRef }) {
     const context = canvas.getContext("2d");
     if (!context) return undefined;
 
+    const interactiveSelector =
+      "a, button, input, textarea, select, label, [role='button']";
     const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
     const points = Array.from({ length: POINTER_POINTS }, () => ({ x: 0, y: 0 }));
     const target = { x: 0, y: 0 };
@@ -130,7 +134,7 @@ function InkCursor({ sectionRef }) {
     const render = (now) => {
       if (!running) return;
       frameId = requestAnimationFrame(render);
-      const elapsed = Math.min(now - lastFrame, 100);
+      const elapsed = Math.max(0, Math.min(now - lastFrame, 100));
       lastFrame = now;
       if (document.hidden) return;
 
@@ -159,7 +163,8 @@ function InkCursor({ sectionRef }) {
       context.fillStyle = "#ffffff";
       points.forEach((point, index) => {
         const freshness = 1 - index / points.length;
-        const radius = (2 + 34 * freshness * freshness) * strength;
+        const radius =
+          (INK_BASE_RADIUS + INK_EXTRA_RADIUS * freshness * freshness) * strength;
         if (radius < 0.5) return;
         context.beginPath();
         context.arc(point.x, point.y, radius, 0, Math.PI * 2);
@@ -174,28 +179,25 @@ function InkCursor({ sectionRef }) {
       frameId = requestAnimationFrame(render);
     };
 
-    const onPointerDown = (event) => {
-      if (event.pointerType === "mouse" && event.button !== 0) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest(
-          "a, button, input, textarea, select, label, [role='button']",
-        )
-      ) {
-        return;
-      }
+    const isInteractive = (element) => {
+      if (!(element instanceof Element)) return false;
+      const match = element.closest(interactiveSelector);
+      return Boolean(match && section.contains(match));
+    };
+
+    const beginPress = (clientX, clientY) => {
       const rect = section.getBoundingClientRect();
-      press.x = event.clientX - rect.left;
-      press.y = event.clientY - rect.top;
+      press.x = clientX - rect.left;
+      press.y = clientY - rect.top;
       pressed = true;
       moved = false;
     };
 
-    const onPointerMove = (event) => {
+    const movePress = (clientX, clientY) => {
       if (!pressed) return;
       const rect = section.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
 
       if (!moved) {
         const dx = x - press.x;
@@ -215,16 +217,42 @@ function InkCursor({ sectionRef }) {
       start();
     };
 
-    const onPointerEnd = () => {
+    const endPress = () => {
       pressed = false;
       moved = false;
+    };
+
+    const onPointerMove = (event) => {
+      if (event.pointerType === "touch") return;
+      if (!pressed) beginPress(event.clientX, event.clientY);
+      movePress(event.clientX, event.clientY);
+    };
+
+    const onPointerLeave = (event) => {
+      if (event.pointerType === "touch") return;
+      endPress();
+    };
+
+    const onTouchStart = (event) => {
+      const touch = event.touches[0];
+      if (!touch || isInteractive(event.target)) return;
+      beginPress(touch.clientX, touch.clientY);
+    };
+
+    const onTouchMove = (event) => {
+      const touch = event.touches[0];
+      if (touch) movePress(touch.clientX, touch.clientY);
+    };
+
+    const onNativeDrag = (event) => {
+      event.preventDefault();
     };
 
     const observer = new IntersectionObserver(
       (entries) => {
         inView = entries[0]?.isIntersecting ?? false;
         if (!inView) {
-          onPointerEnd();
+          endPress();
           stop();
         }
       },
@@ -236,21 +264,27 @@ function InkCursor({ sectionRef }) {
     resize();
     observer.observe(section);
     resizeObserver.observe(section);
-    section.addEventListener("pointerdown", onPointerDown, { passive: true });
     section.addEventListener("pointermove", onPointerMove, { passive: true });
-    section.addEventListener("pointerleave", onPointerEnd);
-    window.addEventListener("pointerup", onPointerEnd);
-    window.addEventListener("pointercancel", onPointerEnd);
+    section.addEventListener("pointerleave", onPointerLeave);
+    section.addEventListener("touchstart", onTouchStart, { passive: true });
+    section.addEventListener("touchmove", onTouchMove, { passive: true });
+    section.addEventListener("dragstart", onNativeDrag);
+    section.addEventListener("selectstart", onNativeDrag);
+    window.addEventListener("touchend", endPress);
+    window.addEventListener("touchcancel", endPress);
 
     return () => {
       cancelAnimationFrame(frameId);
       observer.disconnect();
       resizeObserver.disconnect();
-      section.removeEventListener("pointerdown", onPointerDown);
       section.removeEventListener("pointermove", onPointerMove);
-      section.removeEventListener("pointerleave", onPointerEnd);
-      window.removeEventListener("pointerup", onPointerEnd);
-      window.removeEventListener("pointercancel", onPointerEnd);
+      section.removeEventListener("pointerleave", onPointerLeave);
+      section.removeEventListener("touchstart", onTouchStart);
+      section.removeEventListener("touchmove", onTouchMove);
+      section.removeEventListener("dragstart", onNativeDrag);
+      section.removeEventListener("selectstart", onNativeDrag);
+      window.removeEventListener("touchend", endPress);
+      window.removeEventListener("touchcancel", endPress);
     };
   }, [reducedMotion, sectionRef]);
 
