@@ -1,0 +1,89 @@
+.explore-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--color-edwins-dark);
+  color: var(--color-edwins-paper);
+  overflow: hidden;
+}
+
+.explore-intro__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+  white-space: nowrap;
+}
+
+.explore-intro__plaque {
+  position: absolute;
+  bottom: clamp(1.5rem, 3vh, 2.5rem);
+  right: clamp(1.5rem, 3vw, 2.5rem);
+  display: flex;
+  align-items: end;
+  gap: 1rem;
+}
+
+.explore-intro__label {
+  font-family: var(--font-orbitron);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--color-edwins-paper);
+  opacity: 0.7;
+  align-self: center;
+}
+
+.explore-intro__counter {
+  position: relative;
+  display: inline-flex;
+  align-items: end;
+  gap: 0.5rem;
+  font-family: var(--font-orbitron);
+  font-size: clamp(3rem, 9vw, 7rem);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.explore-intro__percent {
+  font-size: clamp(3rem, 9vw, 7rem);
+  font-family: var(--font-orbitron);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.explore-intro__column {
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+
+.explore-intro__column--hundreds {
+  display: none;
+}
+
+.explore-intro__strip {
+  display: flex;
+  flex-direction: column;
+  height: 1000%;
+}
+
+.explore-intro__digit {
+  height: 10%;
+}
+
+.explore-intro__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.5rem;
+  height: 1px;
+  background: var(--color-edwins-paper);
+  width: 0;
+  transform-origin: left center;
+}

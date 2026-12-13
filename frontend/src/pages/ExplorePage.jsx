@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import "../explore.css";
 import ExploreHeader from "../components/explore/ExploreHeader";
 import ExploreHero from "../components/explore/ExploreHero";
+import ExploreIntro from "../components/explore/ExploreIntro";
 import ExploreStory from "../components/explore/ExploreStory";
 import GallerySection from "../components/explore/GallerySection";
 import ExploreExperience from "../components/explore/ExploreExperience";
@@ -17,6 +18,8 @@ export default function ExplorePage() {
 
   return (
     <div id="explore-top" className="explore-page">
+      <ExploreIntro />
+
       <a href="#explore-main" className="skip-link">
         Skip to content
       </a>
