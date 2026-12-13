@@ -1,21 +1,25 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { gsap } from "../../utils/animations";
 import { prefersReducedMotion } from "../../utils/reducedMotion";
 import wordmarkLight from "../../assets/images/edwins-lab-wordmark-light.png";
-import { Button } from "../common";
-import { ArrowUpRight, Close, Mail } from "../common/Icons";
+import { Close, Mail } from "../common/Icons";
+import "./MenuOverlay.css";
 
 export default function MenuOverlay({
   open,
   onClose,
   links,
-  email,
   menuButtonRef,
 }) {
   const overlayRef = useRef(null);
   const closeRef = useRef(null);
   const hasOpenedRef = useRef(false);
+  const timelineRef = useRef(null);
+
+  const closeMenu = useCallback(() => {
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     const overlay = overlayRef.current;
@@ -30,16 +34,28 @@ export default function MenuOverlay({
           return undefined;
         }
 
-        const closeTimeline = gsap.to(overlay, {
+        const primaryTexts = overlay.querySelectorAll("[data-menu-link-text]");
+        const tl = gsap.timeline();
+        tl.to(overlay, {
+          y: "-100%",
+          borderBottomLeftRadius: "50% 12vh",
+          borderBottomRightRadius: "50% 12vh",
           autoAlpha: 0,
-          duration: 0.25,
+          duration: 0.7,
           ease: "power2.in",
-          onComplete: () => {
+        })
+          .to(primaryTexts, {
+            autoAlpha: 0,
+            y: "110%",
+            duration: 0.3,
+            stagger: 0.04,
+          }, 0)
+          .eventCallback("onComplete", () => {
             overlay.style.visibility = "hidden";
             overlay.style.pointerEvents = "none";
-          },
-        });
-        return () => closeTimeline.kill();
+          });
+        timelineRef.current = tl;
+        return () => tl.kill();
       }
 
       overlay.style.visibility = "hidden";
@@ -62,37 +78,25 @@ export default function MenuOverlay({
       80,
     );
 
-    const linksEl = overlay.querySelectorAll("[data-menu-link]");
-    const asideEl = overlay.querySelectorAll("[data-menu-aside] > *");
-
-    let timeline;
+    const primaryTexts = overlay.querySelectorAll("[data-menu-link-text]");
 
     if (prefersReducedMotion()) {
-      gsap.set(overlay, { autoAlpha: 1 });
-      gsap.set([...linksEl, ...asideEl], { autoAlpha: 1, y: 0 });
+      gsap.set(overlay, { autoAlpha: 1, y: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 });
+      gsap.set(primaryTexts, { autoAlpha: 1, y: 0 });
     } else {
-      timeline = gsap.timeline({
-        defaults: { ease: "power3.out" },
-      });
-
-      timeline
+      const tl = gsap.timeline();
+      tl      .fromTo(
+        overlay,
+        { y: "-100%", borderBottomLeftRadius: "50% 12vh", borderBottomRightRadius: "50% 12vh", autoAlpha: 0 },
+        { y: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, autoAlpha: 1, duration: 0.9, ease: "power2.out" },
+      )
         .fromTo(
-          overlay,
-          { opacity: 0 },
-          { opacity: 1, duration: 0.35, ease: "power2.out" },
-        )
-        .fromTo(
-          linksEl,
-          { autoAlpha: 0, y: 34 },
-          { autoAlpha: 1, y: 0, duration: 0.6, stagger: 0.06 },
-          "-=0.12",
-        )
-        .fromTo(
-          asideEl,
-          { autoAlpha: 0, y: 22 },
-          { autoAlpha: 1, y: 0, duration: 0.5, stagger: 0.05 },
-          "-=0.42",
+          primaryTexts,
+          { autoAlpha: 0, y: "110%" },
+          { autoAlpha: 1, y: 0, duration: 0.6, stagger: 0.08, ease: "power2.out" },
+          "-=0.45",
         );
+      timelineRef.current = tl;
     }
 
     const focusableSelector =
@@ -128,7 +132,7 @@ export default function MenuOverlay({
 
     return () => {
       window.clearTimeout(focusTimer);
-      timeline?.kill();
+      timelineRef.current?.kill();
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown);
       root?.removeAttribute("inert");
@@ -138,23 +142,32 @@ export default function MenuOverlay({
 
   if (typeof document === "undefined") return null;
 
+  const primaryLinks = links.slice(0, 3);
+  const secondaryLinks = links.slice(3, -1);
+  const contactLink = links[links.length - 1];
+
   return createPortal(
     <div
       ref={overlayRef}
       id="site-menu"
-      className="menu-overlay invisible fixed inset-0 z-[90] overflow-y-auto bg-edwins-dark text-white opacity-0"
+      className="menu-overlay invisible fixed inset-0 z-[90] overflow-hidden bg-edwins-dark text-edwins-neutral opacity-0"
       role="dialog"
       aria-modal="true"
       aria-label="Site menu"
       aria-hidden={!open}
       inert={!open}
+      style={{
+        transform: "translateY(-100%)",
+        borderBottomLeftRadius: "50% 12vh",
+        borderBottomRightRadius: "50% 12vh",
+      }}
     >
       <div className="menu-overlay__grid" aria-hidden="true" />
       <div className="relative z-10 flex min-h-full flex-col">
         <div className="flex items-center justify-between px-5 pb-6 pt-5 sm:px-8 lg:px-12 lg:pt-7">
           <a
             href="#top"
-            onClick={onClose}
+            onClick={closeMenu}
             className="inline-flex items-center gap-2"
             aria-label="Edwins Lab home"
           >
@@ -167,7 +180,7 @@ export default function MenuOverlay({
           <button
             ref={closeRef}
             type="button"
-            onClick={onClose}
+            onClick={closeMenu}
             className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 text-white transition-colors duration-300 hover:border-maze-lime hover:bg-maze-lime hover:text-edwins-dark"
             aria-label="Close menu"
           >
@@ -176,81 +189,59 @@ export default function MenuOverlay({
         </div>
 
         <div className="flex flex-1 items-center px-5 py-8 sm:px-8 lg:px-12">
-          <div className="grid w-full gap-12 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
-            <nav aria-label="Menu" className="flex flex-col">
+          <div className="flex w-full flex-col lg:flex-row lg:items-start gap-8">
+            <nav aria-label="Menu" className="menu-primary flex flex-col">
               <p
                 className="mb-6 font-orbitron text-[0.625rem] font-semibold uppercase tracking-[0.24em] text-white/55"
-                data-menu-aside
               >
                 Navigate
               </p>
-              {links.map((link, index) => (
-                <a
+              {primaryLinks.map((link) => (
+                <div
                   key={link.label}
-                  href={link.href}
-                  onClick={onClose}
-                  data-menu-link
-                  className="menu-link group flex items-baseline gap-4 border-b border-white/10 py-3.5 sm:py-4"
+                  className="menu-link__wrap overflow-hidden"
                 >
-                  <span className="w-7 font-poppins text-[0.6875rem] font-medium tabular-nums text-white/45 transition-colors group-hover:text-maze-lime">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <span className="font-orbitron text-[clamp(1.75rem,5vw,3.75rem)] font-medium leading-none tracking-[-0.03em] text-white transition-colors duration-300 group-hover:text-maze-lime">
+                  <a
+                    href={link.href}
+                    onClick={closeMenu}
+                    data-menu-link-text
+                    className="menu-link__text block font-orbitron font-[800] leading-[0.95] text-white uppercase tracking-tight"
+                  >
                     {link.label}
-                  </span>
-                  <ArrowUpRight className="ml-auto h-5 w-5 self-center text-white/25 transition-all duration-300 group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-maze-lime" />
-                </a>
+                  </a>
+                </div>
               ))}
             </nav>
 
-            <div className="flex flex-col gap-8 lg:pb-4" data-menu-aside>
-              <div>
-                <p className="font-orbitron text-[0.625rem] font-semibold uppercase tracking-[0.24em] text-white/55">
-                  The lab
-                </p>
-                <p className="mt-4 max-w-[28ch] text-sm leading-7 text-white/60">
-                  A welcoming point for people who learn by exploring Linux,
-                  sharing what they discover and building in the open.
-                </p>
-              </div>
-
-              <a
-                href={`mailto:${email}`}
-                className="group inline-flex items-center gap-3 text-sm font-medium text-white transition-colors hover:text-maze-lime"
-              >
-                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 transition-colors group-hover:border-maze-lime">
-                  <Mail className="h-4 w-4" />
-                </span>
-                {email}
-              </a>
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  href="/login"
-                  variant="primary"
-                  size="md"
-                  onClick={onClose}
-                  className="self-start"
+            <div className="menu-secondary flex flex-col justify-center lg:ml-auto">
+              {secondaryLinks.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  onClick={closeMenu}
+                  className="mt-4 lg:mt-0 block text-sm font-medium text-white/60 hover:text-white"
                 >
-                  Member or admin sign in
-                  <ArrowUpRight className="h-4 w-4" />
-                </Button>
-                <Button
-                  href="#download"
-                  variant="light"
-                  size="md"
-                  onClick={onClose}
-                  className="self-start"
-                >
-                  Download app
-                  <ArrowUpRight className="h-4 w-4" />
-                </Button>
-              </div>
+                  {link.label}
+                </a>
+              ))}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-5 font-poppins text-[0.6875rem] uppercase tracking-[0.16em] text-white/45 sm:px-8 lg:px-12">
+        {contactLink && (
+          <div className="mx-5 mb-8 flex justify-end sm:mx-8 lg:mx-12 lg:mb-0 lg:mt-auto">
+            <a
+              href={contactLink.href}
+              onClick={closeMenu}
+              className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-white/60 hover:text-white"
+            >
+              {contactLink.label}
+              <Mail className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        )}
+
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-5 font-poppins text-[0.6875rem] uppercase tracking-[0.16em] text-white/45 sm:px-8 lg:px-12">
           <span>Edwins Lab</span>
           <span>Learn. Build. Innovate.</span>
         </div>

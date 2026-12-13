@@ -1,0 +1,16 @@
+.menu-link__text {
+  font-family: var(--font-orbitron);
+  font-size: clamp(2.8rem, 9vw, 8rem);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.menu-primary:hover .menu-link__text {
+  opacity: 0.35;
+}
+
+.menu-link__wrap:hover .menu-link__text {
+  opacity: 1;
+}
