@@ -205,7 +205,7 @@ export default function MenuOverlay({
                     href={link.href}
                     onClick={closeMenu}
                     data-menu-link-text
-                    className="menu-link__text block font-orbitron font-[800] leading-[0.95] text-white uppercase tracking-tight"
+                    className="menu-link__text block"
                   >
                     {link.label}
                   </a>
@@ -219,7 +219,7 @@ export default function MenuOverlay({
                   key={link.label}
                   href={link.href}
                   onClick={closeMenu}
-                  className="mt-4 lg:mt-0 block text-sm font-medium text-white/60 hover:text-white"
+                  className="mt-4 lg:mt-0 block menu-link__secondary"
                 >
                   {link.label}
                 </a>
@@ -233,7 +233,7 @@ export default function MenuOverlay({
             <a
               href={contactLink.href}
               onClick={closeMenu}
-              className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-white/60 hover:text-white"
+              className="inline-flex items-center gap-2 menu-link__contact uppercase tracking-[0.16em]"
             >
               {contactLink.label}
               <Mail className="h-3.5 w-3.5" />

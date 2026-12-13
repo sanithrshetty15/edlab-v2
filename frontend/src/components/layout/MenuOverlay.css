@@ -1,16 +1,54 @@
+:root {
+  --menu-hover-color: var(--color-maze-lime);
+}
+
 .menu-link__text {
   font-family: var(--font-orbitron);
-  font-size: clamp(2.8rem, 9vw, 8rem);
-  font-weight: 900;
-  line-height: 0.95;
-  letter-spacing: -0.02em;
+  font-size: clamp(1.6rem, 4vw, 3rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
+  color: var(--color-edwins-paper);
+  transition: color 0.25s ease, opacity 0.25s ease;
+}
+
+.menu-link__wrap {
+  margin-bottom: 0.6rem;
 }
 
 .menu-primary:hover .menu-link__text {
   opacity: 0.35;
 }
 
-.menu-link__wrap:hover .menu-link__text {
+.menu-link__wrap:hover .menu-link__text,
+.menu-link__text:focus-visible {
+  opacity: 1;
+  color: var(--menu-hover-color);
+}
+
+.menu-link__secondary {
+  font-size: 0.95rem;
+  color: var(--color-edwins-paper);
+  opacity: 0.6;
+  transition: color 0.25s ease, opacity 0.25s ease;
+}
+
+.menu-link__secondary:hover,
+.menu-link__secondary:focus-visible {
+  color: var(--menu-hover-color);
+  opacity: 1;
+}
+
+.menu-link__contact {
+  font-size: 0.95rem;
+  color: var(--color-edwins-paper);
+  opacity: 0.6;
+  transition: color 0.25s ease, opacity 0.25s ease;
+}
+
+.menu-link__contact:hover,
+.menu-link__contact:focus-visible {
+  color: var(--menu-hover-color);
   opacity: 1;
 }
