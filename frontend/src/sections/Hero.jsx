@@ -20,6 +20,10 @@ const HOLD_INTERVAL = 2200;
 const DELETE_INTERVAL = 22;
 const POINTER_POINTS = 36;
 const MAX_PIXEL_RATIO = 1.5;
+const INK_FADE_MS = 500;
+const INK_IDLE_MS = 120;
+const INK_GROW_MS = 80;
+const INK_MOVE_THRESHOLD_SQ = 9;
 
 function TypedHeadline({ phrases }) {
   const [reducedMotion] = useState(prefersReducedMotion);
@@ -88,12 +92,22 @@ function InkCursor({ sectionRef }) {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
     const points = Array.from({ length: POINTER_POINTS }, () => ({ x: 0, y: 0 }));
     const target = { x: 0, y: 0 };
-    let width = 0;
-    let height = 0;
-    let hasPointer = false;
+    const press = { x: 0, y: 0 };
+    let width = 1;
+    let height = 1;
+    let pressed = false;
+    let moved = false;
     let inView = true;
     let running = false;
     let frameId = 0;
+    let strength = 0;
+    let lastMove = 0;
+    let lastFrame = 0;
+
+    const paintBlank = () => {
+      context.fillStyle = "#000000";
+      context.fillRect(0, 0, width, height);
+    };
 
     const resize = () => {
       const rect = section.getBoundingClientRect();
@@ -102,33 +116,51 @@ function InkCursor({ sectionRef }) {
       canvas.width = Math.round(width * pixelRatio);
       canvas.height = Math.round(height * pixelRatio);
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      context.fillStyle = "#000000";
-      context.fillRect(0, 0, width, height);
+      paintBlank();
     };
 
-    const render = () => {
+    const stop = () => {
+      running = false;
+      cancelAnimationFrame(frameId);
+      frameId = 0;
+      strength = 0;
+      paintBlank();
+    };
+
+    const render = (now) => {
       if (!running) return;
       frameId = requestAnimationFrame(render);
-      if (document.hidden || !hasPointer) return;
+      const elapsed = Math.min(now - lastFrame, 100);
+      lastFrame = now;
+      if (document.hidden) return;
 
-      context.fillStyle = "#000000";
-      context.fillRect(0, 0, width, height);
-      context.fillStyle = "#ffffff";
+      const dragging = pressed && moved && now - lastMove < INK_IDLE_MS;
+      strength = dragging
+        ? Math.min(1, strength + elapsed / INK_GROW_MS)
+        : Math.max(0, strength - elapsed / INK_FADE_MS);
+
+      if (strength <= 0.02 && !dragging) {
+        stop();
+        return;
+      }
 
       const newest = points[0];
-      newest.x += (target.x - newest.x) * 0.4;
-      newest.y += (target.y - newest.y) * 0.4;
+      newest.x += (target.x - newest.x) * 0.24;
+      newest.y += (target.y - newest.y) * 0.24;
 
       for (let index = 1; index < points.length; index += 1) {
         const previous = points[index - 1];
         const point = points[index];
-        point.x += (previous.x - point.x) * 0.62;
-        point.y += (previous.y - point.y) * 0.62;
+        point.x += (previous.x - point.x) * 0.34;
+        point.y += (previous.y - point.y) * 0.34;
       }
 
+      paintBlank();
+      context.fillStyle = "#ffffff";
       points.forEach((point, index) => {
         const freshness = 1 - index / points.length;
-        const radius = 3 + 30 * freshness;
+        const radius = (2 + 34 * freshness * freshness) * strength;
+        if (radius < 0.5) return;
         context.beginPath();
         context.arc(point.x, point.y, radius, 0, Math.PI * 2);
         context.fill();
@@ -136,50 +168,65 @@ function InkCursor({ sectionRef }) {
     };
 
     const start = () => {
-      if (running) return;
+      if (running || !inView) return;
       running = true;
+      lastFrame = performance.now();
       frameId = requestAnimationFrame(render);
     };
 
-    const stop = () => {
-      running = false;
-      cancelAnimationFrame(frameId);
-    };
-
-    const sync = () => {
-      if (inView && !document.hidden) {
-        start();
-      } else {
-        stop();
+    const onPointerDown = (event) => {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          "a, button, input, textarea, select, label, [role='button']",
+        )
+      ) {
+        return;
       }
+      const rect = section.getBoundingClientRect();
+      press.x = event.clientX - rect.left;
+      press.y = event.clientY - rect.top;
+      pressed = true;
+      moved = false;
     };
 
-    const onPointer = (event) => {
+    const onPointerMove = (event) => {
+      if (!pressed) return;
       const rect = section.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
-      if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
+
+      if (!moved) {
+        const dx = x - press.x;
+        const dy = y - press.y;
+        if (dx * dx + dy * dy <= INK_MOVE_THRESHOLD_SQ) return;
+        moved = true;
+        points.forEach((point) => {
+          point.x = press.x;
+          point.y = press.y;
+        });
+        strength = 0;
+      }
 
       target.x = x;
       target.y = y;
-
-      if (!hasPointer) {
-        hasPointer = true;
-        points.forEach((point) => {
-          point.x = x;
-          point.y = y;
-        });
-      }
+      lastMove = performance.now();
+      start();
     };
 
-    const onVisibility = () => {
-      sync();
+    const onPointerEnd = () => {
+      pressed = false;
+      moved = false;
     };
 
     const observer = new IntersectionObserver(
       (entries) => {
         inView = entries[0]?.isIntersecting ?? false;
-        sync();
+        if (!inView) {
+          onPointerEnd();
+          stop();
+        }
       },
       { threshold: 0 },
     );
@@ -189,18 +236,21 @@ function InkCursor({ sectionRef }) {
     resize();
     observer.observe(section);
     resizeObserver.observe(section);
-    section.addEventListener("pointermove", onPointer, { passive: true });
-    section.addEventListener("pointerdown", onPointer, { passive: true });
-    document.addEventListener("visibilitychange", onVisibility);
-    sync();
+    section.addEventListener("pointerdown", onPointerDown, { passive: true });
+    section.addEventListener("pointermove", onPointerMove, { passive: true });
+    section.addEventListener("pointerleave", onPointerEnd);
+    window.addEventListener("pointerup", onPointerEnd);
+    window.addEventListener("pointercancel", onPointerEnd);
 
     return () => {
-      stop();
+      cancelAnimationFrame(frameId);
       observer.disconnect();
       resizeObserver.disconnect();
-      section.removeEventListener("pointermove", onPointer);
-      section.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("visibilitychange", onVisibility);
+      section.removeEventListener("pointerdown", onPointerDown);
+      section.removeEventListener("pointermove", onPointerMove);
+      section.removeEventListener("pointerleave", onPointerEnd);
+      window.removeEventListener("pointerup", onPointerEnd);
+      window.removeEventListener("pointercancel", onPointerEnd);
     };
   }, [reducedMotion, sectionRef]);
 

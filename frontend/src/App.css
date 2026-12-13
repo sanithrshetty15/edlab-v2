@@ -77,13 +77,14 @@
 }
 
 .hero {
-  /* Fixed navbar height plus its top offset; keeps the hero honest at 100svh. */
   --hero-nav-space: 4.75rem;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   min-height: 100svh;
   background: var(--color-edwins-neutral);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .hero__inner {
