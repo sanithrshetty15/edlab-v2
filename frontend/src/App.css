@@ -815,6 +815,12 @@
 }
 
 @media (max-width: 639px) {
+  .hero__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
   .hero__grid {
     background-size: 64px 64px;
     mask-image: radial-gradient(ellipse at 55% 38%, #000 0%, transparent 72%);
