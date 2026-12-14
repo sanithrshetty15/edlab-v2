@@ -6,7 +6,7 @@ import Navbar from "./components/layout/Navbar";
 import PwaUpdateBanner from "./components/pwa/PwaUpdateBanner";
 import AppUpdateGate from "./components/native/AppUpdateGate";
 import ExplorePage from "./pages/ExplorePage";
-import { Hero, About, Linux, Testimonials, Download, Footer } from "./sections";
+import { Hero, About, Linux, Testimonials, Footer } from "./sections";
 import { refreshScrollTriggers } from "./utils/animations";
 import { navigate, usePathname } from "./utils/router";
 
@@ -99,7 +99,6 @@ export default function App() {
             <About />
             <Linux />
             <Testimonials />
-            <Download />
           </main>
           <Footer />
         </div>

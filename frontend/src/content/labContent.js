@@ -10,7 +10,6 @@ export const navigation = [
   { label: "About", href: "#about" },
   { label: "Linux", href: "#linux" },
   { label: "Voices", href: "#testimonials" },
-  { label: "Download", href: "#download" },
   { label: "Contact", href: "#contact" },
 ];
 
@@ -102,26 +101,6 @@ export const testimonials = {
   emptyTitle: "Your story belongs here.",
   emptyBody:
     "If Edwins Lab has shaped how you learn, build or share, we would like to hear it. Approved member stories will appear in this space.",
-};
-
-export const downloads = {
-  eyebrow: "04 / Download",
-  title: "Get Edwins Lab on your device.",
-  intro:
-    "Install Edwins Lab for a more convenient experience. Access the lab community directly from your device.",
-  android: {
-    title: "Android APK",
-    description:
-      "Install the Android build directly on your phone or tablet. No app store required.",
-  },
-  pwa: {
-    title: "Install web app",
-    description:
-      "Install Edwins Lab straight from your browser. It opens in its own window and updates automatically.",
-  },
-  notifyLabel: "Get release updates",
-  notifyHref:
-    "mailto:edwin.lab.aiet@gmail.com?subject=Edwins%20Lab%20app%20release%20updates",
 };
 
 /*
