@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import wordmark from "../../assets/images/edwins-lab-wordmark.png";
-import { navigation, site } from "../../content/labContent";
+import { navigation, site, socialLinks } from "../../content/labContent";
 import { Menu } from "../common/Icons";
 import MenuOverlay from "./MenuOverlay";
 import { navigate } from "../../utils/router";
@@ -178,6 +178,7 @@ export default function Navbar() {
         open={open}
         onClose={closeMenu}
         links={navigation}
+        socialLinks={socialLinks}
         email={site.email}
         menuButtonRef={menuButtonRef}
       />

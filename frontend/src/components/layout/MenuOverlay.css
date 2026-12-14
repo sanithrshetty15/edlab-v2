@@ -1,54 +1,90 @@
 :root {
+  --menu-panel-bg: var(--color-edwins-neutral);
+  --menu-panel-fg: var(--color-edwins-dark);
   --menu-hover-color: var(--color-maze-lime);
 }
 
-.menu-link__text {
-  font-family: var(--font-orbitron);
-  font-size: clamp(1.6rem, 4vw, 3rem);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--color-edwins-paper);
-  transition: color 0.25s ease, opacity 0.25s ease;
+.menu-overlay {
+  position: fixed;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 100;
+  pointer-events: none;
+  isolation: isolate;
 }
 
+.menu-overlay__card {
+  pointer-events: auto;
+  position: relative;
+  isolation: isolate;
+  background: var(--menu-panel-bg);
+  color: var(--menu-panel-fg);
+  border-radius: 1.25rem;
+  width: min(26rem, 38vw);
+  max-width: 90vw;
+  height: calc(100svh - 1.5rem);
+  min-height: min(26rem, 38vw);
+  margin: 0;
+  overflow: hidden;
+}
+
+.menu-overlay--mobile .menu-overlay__card {
+  width: calc(100vw - 1.5rem);
+  height: auto;
+  min-height: 0;
+}
+
+.menu-overlay__content {
+  padding: 0.75rem 1rem;
+}
+
+.menu-overlink-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.menu-link {
+  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  font-weight: 500;
+  line-height: 1.25;
+  text-transform: none;
+  color: currentColor;
+  transition: color 0.2s ease;
+  display: inline-block;
+}
+
+.menu-link:hover,
+.menu-link:focus-visible {
+  color: var(--menu-hover-color);
+}
+
+.menu-link__bottom {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: currentColor;
+}
+
+.menu-link__bottom:hover,
+.menu-link__bottom:focus-visible {
+  color: var(--menu-hover-color);
+}
+
+/* Animation wrapper for link entrance */
 .menu-link__wrap {
-  margin-bottom: 0.6rem;
+  overflow: hidden;
 }
 
-.menu-primary:hover .menu-link__text {
-  opacity: 0.35;
+.menu-link__inner {
+  display: block;
 }
 
-.menu-link__wrap:hover .menu-link__text,
-.menu-link__text:focus-visible {
-  opacity: 1;
-  color: var(--menu-hover-color);
-}
-
-.menu-link__secondary {
-  font-size: 0.95rem;
-  color: var(--color-edwins-paper);
-  opacity: 0.6;
-  transition: color 0.25s ease, opacity 0.25s ease;
-}
-
-.menu-link__secondary:hover,
-.menu-link__secondary:focus-visible {
-  color: var(--menu-hover-color);
-  opacity: 1;
-}
-
-.menu-link__contact {
-  font-size: 0.95rem;
-  color: var(--color-edwins-paper);
-  opacity: 0.6;
-  transition: color 0.25s ease, opacity 0.25s ease;
-}
-
-.menu-link__contact:hover,
-.menu-link__contact:focus-visible {
-  color: var(--menu-hover-color);
-  opacity: 1;
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .menu-overlay__card {
+    transition: none;
+  }
+  .menu-link {
+    transition: opacity 0.15s ease;
+  }
 }
