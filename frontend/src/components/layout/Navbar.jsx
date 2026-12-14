@@ -3,15 +3,66 @@ import wordmark from "../../assets/images/edwins-lab-wordmark.png";
 import { navigation, site } from "../../content/labContent";
 import { Menu } from "../common/Icons";
 import MenuOverlay from "./MenuOverlay";
-import { AppLink } from "../app/Link";
+import { navigate } from "../../utils/router";
+import { prefersReducedMotion } from "../../utils/reducedMotion";
+
+// A dark circle grows from the button, the login page loads behind it,
+// then the circle fades away. It lives on <body>, so it keeps playing
+// even if the navbar unmounts on the login route.
+function openLoginWithReveal(button) {
+  if (prefersReducedMotion()) {
+    navigate("/login");
+    return;
+  }
+
+  const rect = button.getBoundingClientRect();
+  const origin = `${rect.left + rect.width / 2}px ${rect.top + rect.height / 2}px`;
+  const circle = document.createElement("div");
+  circle.setAttribute("aria-hidden", "true");
+  circle.style.cssText =
+    "position:fixed;inset:0;z-index:300;background:var(--color-edwins-dark)";
+  document.body.appendChild(circle);
+
+  const grow = circle.animate(
+    [
+      { clipPath: `circle(0px at ${origin})` },
+      { clipPath: `circle(150vmax at ${origin})` },
+    ],
+    { duration: 750, easing: "cubic-bezier(.76,0,.24,1)", fill: "forwards" },
+  );
+
+  grow.onfinish = () => {
+    navigate("/login");
+    const fade = circle.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 450,
+      delay: 150,
+      easing: "ease",
+      fill: "forwards",
+    });
+    fade.onfinish = () => circle.remove();
+  };
+}
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState("");
   const menuButtonRef = useRef(null);
+  const leavingRef = useRef(false);
 
   const closeMenu = useCallback(() => setOpen(false), []);
+
+  const onSignInClick = (event) => {
+    // Let "open in new tab" clicks behave normally
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    openLoginWithReveal(event.currentTarget);
+    window.setTimeout(() => {
+      leavingRef.current = false;
+    }, 1400);
+  };
 
   useEffect(() => {
     const onScroll = () => {
@@ -97,12 +148,17 @@ export default function Navbar() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <AppLink
-              to="/login"
-              className="inline-flex items-center rounded-full border border-edwins-dark/15 bg-white/70 px-3 py-2 text-[0.75rem] font-semibold text-edwins-dark transition-colors duration-300 hover:border-edwins-dark/30 hover:bg-white sm:px-4 sm:py-2.5 sm:text-[0.8125rem]"
+            <a
+              href="/login"
+              onClick={onSignInClick}
+              className="group relative isolate inline-flex items-center overflow-hidden rounded-full border border-edwins-dark/15 bg-white/70 px-3 py-2 text-[0.75rem] font-semibold text-edwins-dark transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-maze-lime hover:shadow-[0_10px_24px_rgba(197,255,65,0.4)] active:scale-95 sm:px-4 sm:py-2.5 sm:text-[0.8125rem]"
             >
+              <span
+                className="absolute inset-0 -z-10 translate-y-[102%] rounded-full bg-maze-lime transition-transform duration-500 group-hover:translate-y-0 group-focus-visible:translate-y-0"
+                aria-hidden="true"
+              />
               Sign in
-            </AppLink>
+            </a>
             <button
               ref={menuButtonRef}
               type="button"

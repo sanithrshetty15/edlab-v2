@@ -18,14 +18,12 @@ const HERO_PHRASES = [
 const TYPE_INTERVAL = 55;
 const HOLD_INTERVAL = 2200;
 const DELETE_INTERVAL = 22;
-const POINTER_POINTS = 36;
 const MAX_PIXEL_RATIO = 1.5;
-const INK_FADE_MS = 500;
-const INK_IDLE_MS = 120;
-const INK_GROW_MS = 80;
-const INK_MOVE_THRESHOLD_SQ = 9;
-const INK_BASE_RADIUS = 2;
-const INK_EXTRA_RADIUS = 46;
+const INK_RADIUS = 44; // thickness of the head
+const INK_LIFE_MS = 850; // higher = longer tail
+const INK_FOLLOW_MS = 55; // higher = lazier, more fluid head
+const INK_SPACING_PX = 3; // distance between blobs along the trail
+const INK_WOBBLE = 0.22; // raggedness of the edges
 
 function TypedHeadline({ phrases }) {
   const [reducedMotion] = useState(prefersReducedMotion);
@@ -91,23 +89,19 @@ function InkCursor({ sectionRef }) {
     const context = canvas.getContext("2d");
     if (!context) return undefined;
 
-    const interactiveSelector =
-      "a, button, input, textarea, select, label, [role='button']";
     const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
-    const points = Array.from({ length: POINTER_POINTS }, () => ({ x: 0, y: 0 }));
+    const head = { x: 0, y: 0 };
     const target = { x: 0, y: 0 };
-    const press = { x: 0, y: 0 };
+    let stamps = [];
     let width = 1;
     let height = 1;
-    let pressed = false;
-    let moved = false;
+    let tracking = false;
     let inView = true;
-    let running = false;
     let frameId = 0;
-    let strength = 0;
-    let lastMove = 0;
     let lastFrame = 0;
+    let travelled = 0;
 
+    // Black is invisible and white inverts, thanks to mix-blend-mode: difference
     const paintBlank = () => {
       context.fillStyle = "#000000";
       context.fillRect(0, 0, width, height);
@@ -124,135 +118,136 @@ function InkCursor({ sectionRef }) {
     };
 
     const stop = () => {
-      running = false;
       cancelAnimationFrame(frameId);
       frameId = 0;
-      strength = 0;
+      stamps = [];
       paintBlank();
+    };
+
+    // Smooth, repeatable noise, so bumps stay where they were painted
+    const noise = (distance, seed) =>
+      Math.sin(distance * 0.085 + seed) * 0.6 +
+      Math.sin(distance * 0.23 + seed * 2.7) * 0.4;
+
+    const advanceHead = (now, elapsed) => {
+      const ease = 1 - Math.exp(-elapsed / INK_FOLLOW_MS);
+      const dx = (target.x - head.x) * ease;
+      const dy = (target.y - head.y) * ease;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 0.4) return;
+
+      const steps = Math.ceil(distance / INK_SPACING_PX);
+      for (let step = 1; step <= steps; step += 1) {
+        const t = step / steps;
+        travelled += distance / steps;
+        stamps.push({
+          x: head.x + dx * t,
+          y: head.y + dy * t,
+          nx: -dy / distance,
+          ny: dx / distance,
+          distance: travelled,
+          born: now - elapsed * (1 - t),
+        });
+      }
+      head.x += dx;
+      head.y += dy;
+    };
+
+    const drawHighlight = (x, y, alpha) => {
+      context.save();
+      context.translate(x, y);
+      context.scale(1.6, 1);
+      const gradient = context.createRadialGradient(0, 0, 0, 0, 0, 8);
+      gradient.addColorStop(0, `rgba(0, 0, 0, ${0.7 * alpha})`);
+      gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+      context.fillStyle = gradient;
+      context.beginPath();
+      context.arc(0, 0, 8, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
     };
 
     const render = (now) => {
-      if (!running) return;
-      frameId = requestAnimationFrame(render);
-      const elapsed = Math.max(0, Math.min(now - lastFrame, 100));
+      const elapsed = Math.max(0, Math.min(now - lastFrame, 50));
       lastFrame = now;
-      if (document.hidden) return;
 
-      const dragging = pressed && moved && now - lastMove < INK_IDLE_MS;
-      strength = dragging
-        ? Math.min(1, strength + elapsed / INK_GROW_MS)
-        : Math.max(0, strength - elapsed / INK_FADE_MS);
+      advanceHead(now, elapsed);
+      stamps = stamps.filter((stamp) => now - stamp.born < INK_LIFE_MS);
+      paintBlank();
 
-      if (strength <= 0.02 && !dragging) {
-        stop();
+      if (stamps.length === 0) {
+        // Keep running while the head is still catching up with the pointer
+        const settled = Math.hypot(target.x - head.x, target.y - head.y) < 1;
+        frameId = settled ? 0 : requestAnimationFrame(render);
         return;
       }
 
-      const newest = points[0];
-      newest.x += (target.x - newest.x) * 0.24;
-      newest.y += (target.y - newest.y) * 0.24;
-
-      for (let index = 1; index < points.length; index += 1) {
-        const previous = points[index - 1];
-        const point = points[index];
-        point.x += (previous.x - point.x) * 0.34;
-        point.y += (previous.y - point.y) * 0.34;
-      }
-
-      paintBlank();
       context.fillStyle = "#ffffff";
-      points.forEach((point, index) => {
-        const freshness = 1 - index / points.length;
-        const radius =
-          (INK_BASE_RADIUS + INK_EXTRA_RADIUS * freshness * freshness) * strength;
-        if (radius < 0.5) return;
-        context.beginPath();
-        context.arc(point.x, point.y, radius, 0, Math.PI * 2);
-        context.fill();
+      context.beginPath();
+
+      stamps.forEach((stamp) => {
+        const age = Math.max(0, (now - stamp.born) / INK_LIFE_MS);
+        const radius = INK_RADIUS * Math.pow(1 - age, 0.85);
+        const wobble = INK_WOBBLE * (0.3 + age);
+        const left = radius * (1 + wobble * noise(stamp.distance, 1.3));
+        const right = radius * (1 + wobble * noise(stamp.distance, 4.1));
+        const size = (left + right) / 2;
+        if (size < 1) return;
+
+        const shift = (left - right) / 2;
+        const x = stamp.x + stamp.nx * shift;
+        const y = stamp.y + stamp.ny * shift;
+        context.moveTo(x + size, y);
+        context.arc(x, y, size, 0, Math.PI * 2);
       });
+
+      context.fill();
+
+      const newest = stamps[stamps.length - 1];
+      const freshness = 1 - (now - newest.born) / INK_LIFE_MS;
+      drawHighlight(newest.x, newest.y, Math.max(0, Math.min(1, freshness)));
+
+      frameId = requestAnimationFrame(render);
     };
 
     const start = () => {
-      if (running || !inView) return;
-      running = true;
+      if (frameId || !inView) return;
       lastFrame = performance.now();
       frameId = requestAnimationFrame(render);
     };
 
-    const isInteractive = (element) => {
-      if (!(element instanceof Element)) return false;
-      const match = element.closest(interactiveSelector);
-      return Boolean(match && section.contains(match));
-    };
-
-    const beginPress = (clientX, clientY) => {
+    const moveTo = (clientX, clientY) => {
       const rect = section.getBoundingClientRect();
-      press.x = clientX - rect.left;
-      press.y = clientY - rect.top;
-      pressed = true;
-      moved = false;
-    };
-
-    const movePress = (clientX, clientY) => {
-      if (!pressed) return;
-      const rect = section.getBoundingClientRect();
-      const x = clientX - rect.left;
-      const y = clientY - rect.top;
-
-      if (!moved) {
-        const dx = x - press.x;
-        const dy = y - press.y;
-        if (dx * dx + dy * dy <= INK_MOVE_THRESHOLD_SQ) return;
-        moved = true;
-        points.forEach((point) => {
-          point.x = press.x;
-          point.y = press.y;
-        });
-        strength = 0;
+      target.x = clientX - rect.left;
+      target.y = clientY - rect.top;
+      // On first entry, begin at the pointer instead of streaking across
+      if (!tracking) {
+        head.x = target.x;
+        head.y = target.y;
+        tracking = true;
       }
-
-      target.x = x;
-      target.y = y;
-      lastMove = performance.now();
       start();
     };
 
-    const endPress = () => {
-      pressed = false;
-      moved = false;
+    const endTracking = () => {
+      tracking = false;
     };
 
     const onPointerMove = (event) => {
       if (event.pointerType === "touch") return;
-      if (!pressed) beginPress(event.clientX, event.clientY);
-      movePress(event.clientX, event.clientY);
-    };
-
-    const onPointerLeave = (event) => {
-      if (event.pointerType === "touch") return;
-      endPress();
-    };
-
-    const onTouchStart = (event) => {
-      const touch = event.touches[0];
-      if (!touch || isInteractive(event.target)) return;
-      beginPress(touch.clientX, touch.clientY);
+      moveTo(event.clientX, event.clientY);
     };
 
     const onTouchMove = (event) => {
       const touch = event.touches[0];
-      if (touch) movePress(touch.clientX, touch.clientY);
-    };
-
-    const onNativeDrag = (event) => {
-      event.preventDefault();
+      if (touch) moveTo(touch.clientX, touch.clientY);
     };
 
     const observer = new IntersectionObserver(
       (entries) => {
         inView = entries[0]?.isIntersecting ?? false;
         if (!inView) {
-          endPress();
+          endTracking();
           stop();
         }
       },
@@ -265,26 +260,20 @@ function InkCursor({ sectionRef }) {
     observer.observe(section);
     resizeObserver.observe(section);
     section.addEventListener("pointermove", onPointerMove, { passive: true });
-    section.addEventListener("pointerleave", onPointerLeave);
-    section.addEventListener("touchstart", onTouchStart, { passive: true });
+    section.addEventListener("pointerleave", endTracking);
     section.addEventListener("touchmove", onTouchMove, { passive: true });
-    section.addEventListener("dragstart", onNativeDrag);
-    section.addEventListener("selectstart", onNativeDrag);
-    window.addEventListener("touchend", endPress);
-    window.addEventListener("touchcancel", endPress);
+    window.addEventListener("touchend", endTracking);
+    window.addEventListener("touchcancel", endTracking);
 
     return () => {
       cancelAnimationFrame(frameId);
       observer.disconnect();
       resizeObserver.disconnect();
       section.removeEventListener("pointermove", onPointerMove);
-      section.removeEventListener("pointerleave", onPointerLeave);
-      section.removeEventListener("touchstart", onTouchStart);
+      section.removeEventListener("pointerleave", endTracking);
       section.removeEventListener("touchmove", onTouchMove);
-      section.removeEventListener("dragstart", onNativeDrag);
-      section.removeEventListener("selectstart", onNativeDrag);
-      window.removeEventListener("touchend", endPress);
-      window.removeEventListener("touchcancel", endPress);
+      window.removeEventListener("touchend", endTracking);
+      window.removeEventListener("touchcancel", endTracking);
     };
   }, [reducedMotion, sectionRef]);
 
