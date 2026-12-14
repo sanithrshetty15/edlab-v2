@@ -3,8 +3,7 @@ import { createPortal } from "react-dom";
 import { gsap } from "../../utils/animations";
 import { prefersReducedMotion } from "../../utils/reducedMotion";
 import wordmarkLight from "../../assets/images/edwins-lab-wordmark-light.png";
-import { Close } from "../common/Icons";
-import { socialLinks } from "../../content/labContent";
+import { Close, Mail } from "../common/Icons";
 import "./MenuOverlay.css";
 
 export default function MenuOverlay({
@@ -32,32 +31,35 @@ export default function MenuOverlay({
           gsap.set(overlay, { autoAlpha: 0 });
           overlay.style.visibility = "hidden";
           overlay.style.pointerEvents = "none";
-          hasOpenedRef.current = false;
           return undefined;
         }
 
-        const tl = gsap.timeline({
-          onComplete: () => {
-            overlay.style.visibility = "hidden";
-            overlay.style.pointerEvents = "none";
-            hasOpenedRef.current = false;
-          },
-        });
+        const primaryTexts = overlay.querySelectorAll("[data-menu-link-text]");
+        const tl = gsap.timeline();
         tl.to(overlay, {
           y: "-100%",
           borderBottomLeftRadius: "50% 12vh",
           borderBottomRightRadius: "50% 12vh",
           autoAlpha: 0,
-          duration: 0.5,
+          duration: 0.7,
           ease: "power2.in",
-        });
+        })
+          .to(primaryTexts, {
+            autoAlpha: 0,
+            y: "110%",
+            duration: 0.3,
+            stagger: 0.04,
+          }, 0)
+          .eventCallback("onComplete", () => {
+            overlay.style.visibility = "hidden";
+            overlay.style.pointerEvents = "none";
+          });
         timelineRef.current = tl;
         return () => tl.kill();
       }
 
       overlay.style.visibility = "hidden";
       overlay.style.pointerEvents = "none";
-      hasOpenedRef.current = false;
       return undefined;
     }
 
@@ -76,31 +78,24 @@ export default function MenuOverlay({
       80,
     );
 
+    const primaryTexts = overlay.querySelectorAll("[data-menu-link-text]");
+
     if (prefersReducedMotion()) {
       gsap.set(overlay, { autoAlpha: 1, y: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 });
-      gsap.set(overlay.querySelectorAll(".menu-link"), { autoAlpha: 1, y: 0, transform: "none" });
+      gsap.set(primaryTexts, { autoAlpha: 1, y: 0 });
     } else {
       const tl = gsap.timeline();
-
-      tl.fromTo(
+      tl      .fromTo(
         overlay,
-        { y: "-100%", borderBottomLeftRadius: "20px", borderBottomRightRadius: "20px", autoAlpha: 0 },
-        { y: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, autoAlpha: 1, duration: 0.7, ease: "power3.out" },
-      );
-
-      const linkElements = overlay.querySelectorAll(".menu-link:not(.menu-link__bottom)");
-      tl.fromTo(
-        linkElements,
-        { autoAlpha: 0, y: "110%", transform: "skewY(-6deg)" },
-        { autoAlpha: 1, y: 0, transform: "skewY(0deg)" },
-        { stagger: 0.06, ease: "power3.out", start: 0.4 }
-      );
-
-      tl.to(
-        overlay.querySelectorAll(".menu-link__bottom"),
-        { autoAlpha: 1, duration: 0.6, ease: "power3.out", start: 0.55 }
-      );
-
+        { y: "-100%", borderBottomLeftRadius: "50% 12vh", borderBottomRightRadius: "50% 12vh", autoAlpha: 0 },
+        { y: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, autoAlpha: 1, duration: 0.9, ease: "power2.out" },
+      )
+        .fromTo(
+          primaryTexts,
+          { autoAlpha: 0, y: "110%" },
+          { autoAlpha: 1, y: 0, duration: 0.6, stagger: 0.08, ease: "power2.out" },
+          "-=0.45",
+        );
       timelineRef.current = tl;
     }
 
@@ -147,13 +142,15 @@ export default function MenuOverlay({
 
   if (typeof document === "undefined") return null;
 
-  const isMobile = typeof window !== "undefined" && window.innerWidth <= 639;
+  const primaryLinks = links.slice(0, 3);
+  const secondaryLinks = links.slice(3, -1);
+  const contactLink = links[links.length - 1];
 
   return createPortal(
     <div
       ref={overlayRef}
       id="site-menu"
-      className={["menu-overlay", isMobile && "menu-overlay--mobile"].filter(Boolean).join(" ")}
+      className="menu-overlay invisible fixed inset-0 z-[90] overflow-hidden bg-edwins-dark text-edwins-neutral opacity-0"
       role="dialog"
       aria-modal="true"
       aria-label="Site menu"
@@ -161,8 +158,8 @@ export default function MenuOverlay({
       inert={!open}
       style={{
         transform: "translateY(-100%)",
-        borderBottomLeftRadius: "20px",
-        borderBottomRightRadius: "20px",
+        borderBottomLeftRadius: "50% 12vh",
+        borderBottomRightRadius: "50% 12vh",
       }}
     >
       <div className="menu-overlay__grid" aria-hidden="true" />
@@ -194,62 +191,60 @@ export default function MenuOverlay({
         <div className="flex flex-1 items-center px-5 py-8 sm:px-8 lg:px-12">
           <div className="flex w-full flex-col lg:flex-row lg:items-start gap-8">
             <nav aria-label="Menu" className="menu-primary flex flex-col">
-              <div className="menu-overlink-list">
-                {links.map((link) => (
-                  <div
-                    key={link.label}
-                    className="menu-link__wrap"
+              <p
+                className="mb-6 font-orbitron text-[0.625rem] font-semibold uppercase tracking-[0.24em] text-white/55"
+              >
+                Navigate
+              </p>
+              {primaryLinks.map((link) => (
+                <div
+                  key={link.label}
+                  className="menu-link__wrap overflow-hidden"
+                >
+                  <a
+                    href={link.href}
+                    onClick={closeMenu}
+                    data-menu-link-text
+                    className="menu-link__text block"
                   >
-                    <a
-                      href={link.href}
-                      onClick={closeMenu}
-                      className="menu-link"
-                    >
-                      {link.label}
-                    </a>
-                  </div>
-                ))}
-              </div>
-              {links.length > 4 && (
-                <div className="menu-link__bottom">
-                  {links.slice(4).map((link) => (
-                    <a
-                      key={link.label}
-                      href={link.href}
-                      onClick={closeMenu}
-                      className="menu-link__bottom"
-                    >
-                      {link.label}
-                    </a>
-                  ))}
+                    {link.label}
+                  </a>
                 </div>
-              )}
+              ))}
             </nav>
-          </div>
-        </div>
 
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-5 font-poppins text-[0.6875rem] uppercase tracking-[0.16em] text-white/45 sm:px-8 lg:px-12">
-          <span>Edwins Lab</span>
-          <span>Learn. Build. Innovate.</span>
-        </div>
-
-        {socialLinks.length > 0 && (
-          <div className="menu-link__bottom">
-            <div className="grid grid-cols-2 gap-2 text-[0.75rem]">
-              {socialLinks.map((link) => (
+            <div className="menu-secondary flex flex-col justify-center lg:ml-auto">
+              {secondaryLinks.map((link) => (
                 <a
-                  key={link.id}
+                  key={link.label}
                   href={link.href}
                   onClick={closeMenu}
-                  className="menu-link__bottom"
-                  {...(link.external && { target: "_blank", rel: "noopener noreferrer" })}
+                  className="mt-4 lg:mt-0 block menu-link__secondary"
                 >
                   {link.label}
                 </a>
               ))}
             </div>
           </div>
+        </div>
+
+        {contactLink && (
+          <div className="mx-5 mb-8 flex justify-end sm:mx-8 lg:mx-12 lg:mb-0 lg:mt-auto">
+            <a
+              href={contactLink.href}
+              onClick={closeMenu}
+              className="inline-flex items-center gap-2 menu-link__contact uppercase tracking-[0.16em]"
+            >
+              {contactLink.label}
+              <Mail className="h-3.5 w-3.5" />
+            </a>
+          </div>
         )}
+
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-5 font-poppins text-[0.6875rem] uppercase tracking-[0.16em] text-white/45 sm:px-8 lg:px-12">
+          <span>Edwins Lab</span>
+          <span>Learn. Build. Innovate.</span>
+        </div>
       </div>
     </div>,
     document.body,
