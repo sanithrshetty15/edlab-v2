@@ -6,6 +6,7 @@ gsap.registerPlugin(ScrollTrigger);
 export { gsap, ScrollTrigger };
 
 export const SITE_REVEAL_EVENT = "edwins:site-reveal";
+export const EXPLORE_INTRO_DONE_EVENT = "edwins:explore-intro-done";
 
 export const EASES = {
   out: "power3.out",

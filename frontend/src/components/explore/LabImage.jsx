@@ -6,6 +6,8 @@ export default function LabImage({
   index = 0,
   slotLabel,
   priority = false,
+  width,
+  height,
   className = "",
   imgClassName = "",
   fit = "cover",
@@ -30,6 +32,8 @@ export default function LabImage({
         <img
           src={src}
           alt={alt}
+          width={width}
+          height={height}
           loading={priority ? "eager" : "lazy"}
           decoding="async"
           draggable="false"

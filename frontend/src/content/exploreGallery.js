@@ -20,6 +20,8 @@ const labPhoto = (file, meta) => ({
  */
 export const labGallery = [
   labPhoto("pic1.jpg", {
+    width: 1000,
+    height: 449,
     title: "The mark",
     caption:
       "A name, a face and a place to begin.",
@@ -28,6 +30,8 @@ export const labGallery = [
     surface: "light",
   }),
   labPhoto("pic2.jpg", {
+    width: 1160,
+    height: 521,
     title: "Around one screen",
     caption:
       "A question pulls everyone in. Someone takes the keyboard and the room leans closer.",
@@ -35,6 +39,8 @@ export const labGallery = [
     position: "50% 45%",
   }),
   labPhoto("pic3.jpg", {
+    width: 1160,
+    height: 521,
     title: "Learning out loud",
     caption:
       "One person at the projector, a room full of questions.",
@@ -42,6 +48,8 @@ export const labGallery = [
     position: "32% 50%",
   }),
   labPhoto("pic4.jpg", {
+    width: 1160,
+    height: 521,
     title: "Building together",
     caption:
       "Different skills, one shared room and one open process.",
@@ -49,6 +57,8 @@ export const labGallery = [
     position: "50% 38%",
   }),
   labPhoto("pic5.jpg", {
+    width: 1160,
+    height: 521,
     title: "Kept visible",
     caption:
       "Experiments, notes and progress that stay open to the next person.",

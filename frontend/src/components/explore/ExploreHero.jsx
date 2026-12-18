@@ -177,6 +177,8 @@ export default function ExploreHero() {
                 index={0}
                 slotLabel={mainImage?.filename}
                 priority
+                width={mainImage?.width}
+                height={mainImage?.height}
                 fit={mainImage?.fit}
                 position={mainImage?.position}
                 surface={mainImage?.surface}
@@ -193,6 +195,8 @@ export default function ExploreHero() {
                 alt={secondaryImage?.alt ?? ""}
                 index={1}
                 slotLabel={secondaryImage?.filename}
+                width={secondaryImage?.width}
+                height={secondaryImage?.height}
                 fit={secondaryImage?.fit}
                 position={secondaryImage?.position}
                 surface={secondaryImage?.surface}

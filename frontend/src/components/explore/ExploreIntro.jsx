@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { gsap } from "../../utils/animations";
+import { EXPLORE_INTRO_DONE_EVENT, gsap } from "../../utils/animations";
 import { prefersReducedMotion } from "../../utils/reducedMotion";
 import "./ExploreIntro.css";
 
@@ -47,6 +47,7 @@ export default function ExploreIntro() {
       sessionStorage.setItem(EXPLORE_INTRO_SESSION_KEY, SESSION_VALUE);
     }
     setShowing(false);
+    window.dispatchEvent(new Event(EXPLORE_INTRO_DONE_EVENT));
   }, [restoreScroll]);
 
   const rollDigit = useCallback((stripRef, digit) => {
