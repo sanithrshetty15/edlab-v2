@@ -10,6 +10,7 @@ import {
   TextInput,
 } from "../app/Ui";
 import { formatDate, formatDateRange, formatLabDateTime } from "../../utils/format";
+import templateDataUrl from "../../assets/images/lab-hours-template.png?dataurl";
 
 const YEARS = [1, 2, 3, 4];
 
@@ -33,52 +34,61 @@ async function buildReportPdf(year, from, to, rows) {
     import("jspdf-autotable"),
   ]);
 
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
-  const margin = 14;
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
 
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  doc.text("Lab hours report", margin, 18);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.text(`Year ${year} · ${rangeLabel(from, to)}`, margin, 25);
-  doc.text(`Generated ${formatLabDateTime(new Date())}`, margin, 31);
-
-  const body = [...rows]
-    .sort((first, second) =>
-      String(first.name || "").localeCompare(String(second.name || "")),
-    )
-    .map((row) => [
-      row.name || "",
-      row.usn || "—",
-      (Number(row.total_seconds || 0) / 3600).toFixed(2),
-    ]);
+  const body = [...rows].map((row, index) => {
+    const hours = Number(row.total_seconds || 0) / 3600;
+    const totalSeconds = Math.round(hours * 3600);
+    const hrs = Math.floor(totalSeconds / 3600);
+    const mins = Math.floor((totalSeconds % 3600) / 60);
+    const secs = totalSeconds % 60;
+    const timeStr = `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    return [index + 1, row.name || "", row.usn || "", timeStr];
+  });
 
   autoTable(doc, {
-    startY: 36,
-    head: [["Name", "USN", "Hours Spent in Lab"]],
+    startY: 100,
+    head: [["SL. NO", "NAME", "USN", "TIME SPENT"]],
     body,
-    styles: { fontSize: 9, cellPadding: 2.5, overflow: "linebreak" },
-    headStyles: { fillColor: [31, 41, 55], textColor: 255, fontStyle: "bold" },
-    columnStyles: {
-      0: { cellWidth: 90 },
-      1: { cellWidth: 45 },
-      2: { cellWidth: "auto", halign: "right" },
+    styles: {
+      font: "helvetica",
+      fontSize: 10,
+      cellPadding: 6,
+      overflow: "linebreak",
     },
+    headStyles: {
+      fillColor: ["#ececec"],
+      textColor: "#000",
+      fontStyle: "bold",
+      fontSize: 9.5,
+    },
+    columnStyles: {
+      0: { cellWidth: 52, halign: "center" },
+      1: { cellWidth: 218 },
+      2: { cellWidth: 120 },
+      3: { cellWidth: 117, halign: "right" },
+    },
+    theme: "grid",
     showHead: "everyPage",
-    margin: { top: 14, right: margin, bottom: 16, left: margin },
+    margin: { top: 100, left: 44, right: 44 },
+    didDrawPage: (data) => {
+      doc.addImage(templateDataUrl, "PNG", 0, 0, pageWidth, pageHeight);
+    },
   });
 
   const pageCount = doc.getNumberOfPages();
   for (let page = 1; page <= pageCount; page += 1) {
     doc.setPage(page);
     doc.setFontSize(8);
-    doc.text(`Page ${page} of ${pageCount}`, pageWidth - margin, pageHeight - 8, {
-      align: "right",
-    });
+    doc.setTextColor(100, 100, 100);
+    doc.text(
+      `Page ${page} of ${pageCount}`,
+      pageWidth - 44,
+      pageHeight - 8,
+      { align: "right" }
+    );
   }
 
   return doc;
