@@ -30,6 +30,7 @@ import {
 import {
   CheckCircleIcon,
   ClockIcon,
+  LogoutIcon,
   PlusIcon,
   RefreshIcon,
   UsersIcon,
@@ -52,6 +53,13 @@ function LiveEvent({ event }) {
   const OUTCOME_META = {
     entry: { label: "Entry", tone: "success", icon: CheckCircleIcon, iconTone: "accent" },
     exit: { label: "Exit", tone: "info", icon: ClockIcon, iconTone: "info" },
+    auto_logout: {
+      label: "Auto logout",
+      tone: "warning",
+      icon: LogoutIcon,
+      iconTone: "warning",
+      subtitle: "Did not log out - 0 h credited",
+    },
     duplicate: { label: "Duplicate", tone: "warning", icon: ClockIcon, iconTone: "warning" },
     no_match: { label: "Not recognized", tone: "danger", icon: AlertIcon, iconTone: "warning" },
     unknown_slot: { label: "Unmapped slot", tone: "danger", icon: AlertIcon, iconTone: "warning" },
@@ -90,6 +98,7 @@ function LiveEvent({ event }) {
           <Badge tone={meta.tone}>{meta.label}</Badge>
           {event.synced_late && <Badge tone="neutral">Synced late</Badge>}
         </div>
+        {meta.subtitle && <p>{meta.subtitle}</p>}
         <p>{secondary}</p>
         <p>
           {terminalName}

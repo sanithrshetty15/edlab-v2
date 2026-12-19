@@ -76,6 +76,7 @@ func main() {
 	workerCtx, cancelWorkers := context.WithCancel(context.Background())
 	defer cancelWorkers()
 	jobManager.Start(workerCtx, 2)
+	server.StartAutoCloseSessions(workerCtx)
 
 	httpServer := &http.Server{
 		Addr:              fmt.Sprintf(":%s", cfg.Port),

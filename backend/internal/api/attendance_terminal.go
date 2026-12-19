@@ -21,13 +21,14 @@ const (
 	attendanceDeviceType = "attendance_terminal"
 	attendanceReaderKey  = "attendance"
 
-	doorDeviceType     = "door_access"
-	doorReaderKey      = "door"
+	doorDeviceType = "door_access"
+	doorReaderKey  = "door"
 
 	attendanceScanEventType = "attendance_scan"
 
 	attendanceOutcomeEntry          = "entry"
 	attendanceOutcomeExit           = "exit"
+	attendanceOutcomeAutoLogout     = "auto_logout"
 	attendanceOutcomeDuplicate      = "duplicate"
 	attendanceOutcomeNoMatch        = "no_match"
 	attendanceOutcomeUnknownSlot    = "unknown_slot"
@@ -409,6 +410,9 @@ func (s *Server) processAttendanceScan(ctx context.Context, device *models.Devic
 		outcome := initialOutcome
 		if outcome == "" && member != nil {
 			if err := lockAttendanceMember(tx, member.ID); err != nil {
+				return err
+			}
+			if err := s.closeStaleSessionsForMember(ctx, tx, time.Now(), member.ID); err != nil {
 				return err
 			}
 			applied, err := s.applyAttendanceRecord(

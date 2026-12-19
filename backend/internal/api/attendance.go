@@ -67,6 +67,7 @@ func (s *Server) attendanceBaseQuery(c *gin.Context) (*gorm.DB, error) {
 }
 
 func (s *Server) listAttendance(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	query, err := s.attendanceBaseQuery(c)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
@@ -160,6 +161,7 @@ func serializeAttendance(record *models.AttendanceLog, member *models.Member, cr
 		"exit_time":        record.ExitTime,
 		"source":           record.Source,
 		"device_reference": record.DeviceReference,
+		"auto_closed":      record.AutoClosed,
 		"created_by":       nil,
 		"created_at":       record.CreatedAt,
 	}
@@ -170,6 +172,9 @@ func serializeAttendance(record *models.AttendanceLog, member *models.Member, cr
 }
 
 func attendanceDurationMinutes(record *models.AttendanceLog) int64 {
+	if record.AutoClosed {
+		return 0
+	}
 	end := time.Now()
 	if record.ExitTime != nil {
 		end = *record.ExitTime
@@ -215,6 +220,7 @@ func (s *Server) showAttendance(c *gin.Context) {
 }
 
 func (s *Server) todayAttendance(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	today := startOfDay(time.Now())
 	query, err := s.attendanceBaseQuery(c)
 	if err != nil {
@@ -241,7 +247,7 @@ func (s *Server) todayAttendance(c *gin.Context) {
 	}
 	summaryQuery = summaryQuery.Where("attendance_logs.entry_date = ?", today)
 	var totalPresent int64
-	summaryQuery.Where("attendance_logs.exit_time IS NULL").Count(&totalPresent)
+	summaryQuery.Where(latestOpenAttendanceCondition).Count(&totalPresent)
 	uniqueQuery, _ := s.attendanceBaseQuery(c)
 	uniqueQuery = uniqueQuery.Where("attendance_logs.entry_date = ?", today)
 	var totalVisited int64
@@ -259,6 +265,7 @@ func (s *Server) todayAttendance(c *gin.Context) {
 }
 
 func (s *Server) attendanceSummary(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	query, err := s.attendanceBaseQuery(c)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
@@ -268,7 +275,7 @@ func (s *Server) attendanceSummary(c *gin.Context) {
 	query = query.Where("attendance_logs.entry_date BETWEEN ? AND ?", dateFrom, dateTo)
 
 	var loginEvents, logoutEvents, uniqueMembers int64
-	query.Where("attendance_logs.exit_time IS NULL").Count(&loginEvents)
+	query.Where(latestOpenAttendanceCondition).Count(&loginEvents)
 	logoutQuery, _ := s.attendanceBaseQuery(c)
 	logoutQuery = logoutQuery.Where("attendance_logs.entry_date BETWEEN ? AND ? AND attendance_logs.exit_time IS NOT NULL", dateFrom, dateTo)
 	logoutQuery.Count(&logoutEvents)
@@ -299,6 +306,7 @@ type dailyAttendanceRow struct {
 }
 
 func (s *Server) dailyAttendanceSummary(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	query, err := s.attendanceBaseQuery(c)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
@@ -311,7 +319,11 @@ func (s *Server) dailyAttendanceSummary(c *gin.Context) {
 	err = query.Select(`
 		attendance_logs.entry_date AS entry_date,
 		COUNT(*) AS total_events,
-		COUNT(CASE WHEN attendance_logs.exit_time IS NULL THEN 1 END) AS logins,
+		COUNT(CASE WHEN attendance_logs.exit_time IS NULL AND attendance_logs.auto_closed = false AND NOT EXISTS (
+			SELECT 1 FROM attendance_logs later
+			WHERE later.member_id = attendance_logs.member_id
+				AND (later.entry_time > attendance_logs.entry_time OR (later.entry_time = attendance_logs.entry_time AND later.id > attendance_logs.id))
+		) THEN 1 END) AS logins,
 		COUNT(CASE WHEN attendance_logs.exit_time IS NOT NULL THEN 1 END) AS logouts,
 		COUNT(DISTINCT attendance_logs.member_id) AS unique_members
 	`).Group("attendance_logs.entry_date").Order("attendance_logs.entry_date DESC").Scan(&rows).Error
@@ -335,6 +347,7 @@ func (s *Server) dailyAttendanceSummary(c *gin.Context) {
 }
 
 func (s *Server) attendanceOccupancy(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	user := currentUser(c)
 	if user == nil || user.Role != "admin" {
 		fail(c, http.StatusForbidden, "Administrator access required")
@@ -343,7 +356,7 @@ func (s *Server) attendanceOccupancy(c *gin.Context) {
 	today := startOfDay(time.Now())
 	var current int64
 	if err := s.DB.WithContext(c.Request.Context()).Model(&models.AttendanceLog{}).
-		Where("entry_date = ? AND exit_time IS NULL", today).Count(&current).Error; err != nil {
+		Where("attendance_logs.entry_date = ? AND "+latestOpenAttendanceCondition, today).Count(&current).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "Unable to load occupancy")
 		return
 	}
@@ -358,6 +371,7 @@ func (s *Server) attendanceOccupancy(c *gin.Context) {
 }
 
 func (s *Server) attendanceAnalytics(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	user := currentUser(c)
 	if user == nil || user.Role != "admin" {
 		fail(c, http.StatusForbidden, "Administrator access required")
@@ -374,7 +388,7 @@ func (s *Server) attendanceAnalytics(c *gin.Context) {
 	var totalEvents, loginEvents, logoutEvents, uniqueMembers int64
 	query.Count(&totalEvents)
 	loginQuery, _ := s.attendanceBaseQuery(c)
-	loginQuery = loginQuery.Where("attendance_logs.entry_date BETWEEN ? AND ? AND attendance_logs.exit_time IS NULL", dateFrom, dateTo)
+	loginQuery = loginQuery.Where("attendance_logs.entry_date BETWEEN ? AND ? AND "+latestOpenAttendanceCondition, dateFrom, dateTo)
 	loginQuery.Count(&loginEvents)
 	logoutQuery, _ := s.attendanceBaseQuery(c)
 	logoutQuery = logoutQuery.Where("attendance_logs.entry_date BETWEEN ? AND ? AND attendance_logs.exit_time IS NOT NULL", dateFrom, dateTo)
@@ -425,14 +439,14 @@ func (s *Server) attendanceAnalytics(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"analytics": gin.H{
-			"date_range": gin.H{"from": dateValue(dateFrom), "to": dateValue(dateTo)},
-			"total_events":            totalEvents,
-			"login_events":            loginEvents,
-			"logout_events":           logoutEvents,
-			"unique_members":          uniqueMembers,
+			"date_range":               gin.H{"from": dateValue(dateFrom), "to": dateValue(dateTo)},
+			"total_events":             totalEvents,
+			"login_events":             loginEvents,
+			"logout_events":            logoutEvents,
+			"unique_members":           uniqueMembers,
 			"average_daily_attendance": roundTo(average, 2),
-			"by_branch":               branchItems,
-			"by_academic_year":        yearItems,
+			"by_branch":                branchItems,
+			"by_academic_year":         yearItems,
 		},
 	})
 }

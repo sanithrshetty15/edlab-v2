@@ -93,6 +93,7 @@ type createMemberRequest struct {
 }
 
 func (s *Server) listMembers(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	query := s.DB.WithContext(c.Request.Context()).Model(&models.Member{})
 
 	if status := strings.TrimSpace(c.Query("status")); status != "" {
@@ -579,7 +580,7 @@ func (s *Server) memberTotalSeconds(ctx context.Context, memberIDs []int64) (map
 		FROM members m
 		LEFT JOIN latest_reset lr ON lr.member_id = m.id
 		LEFT JOIN attendance_logs a ON a.member_id = m.id
-		    AND a.exit_time IS NOT NULL AND a.exit_time > a.entry_time
+		    AND a.exit_time IS NOT NULL AND a.exit_time > a.entry_time AND a.auto_closed = false
 		WHERE m.id = ANY($1)
 		GROUP BY m.id
 	`, memberIDs).Scan(&rows).Error

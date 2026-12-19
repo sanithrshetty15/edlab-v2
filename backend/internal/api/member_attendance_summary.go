@@ -341,6 +341,7 @@ type attendanceSummary struct {
 
 // memberAttendanceSummary returns the attendance summary for a member
 func (s *Server) memberAttendanceSummary(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	id, ok := pathID(c, "id")
 	if !ok {
 		return
@@ -376,7 +377,7 @@ func (s *Server) memberAttendanceSummary(c *gin.Context) {
 	// Get the member's closed attendance sessions from attendance_logs table
 	var rows []attendanceSessionRow
 	s.DB.WithContext(c.Request.Context()).
-		Raw("SELECT entry_time, exit_time, source FROM attendance_logs WHERE member_id = ? AND exit_time IS NOT NULL AND exit_time > entry_time", member.ID).
+		Raw("SELECT entry_time, exit_time, source FROM attendance_logs WHERE member_id = ? AND exit_time IS NOT NULL AND exit_time > entry_time AND auto_closed = false", member.ID).
 		Scan(&rows)
 
 	// Compute attendance summary, clipping sessions at the member's latest

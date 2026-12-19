@@ -9,12 +9,13 @@ import (
 )
 
 type attendanceExportRow struct {
-	Name         string `json:"name"`
+	Name         string  `json:"name"`
 	USN          *string `json:"usn"`
-	TotalSeconds int64  `json:"total_seconds"`
+	TotalSeconds int64   `json:"total_seconds"`
 }
 
 func (s *Server) attendanceExport(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	user := currentUser(c)
 	if user == nil || user.Role != "admin" {
 		fail(c, http.StatusForbidden, "Admin access required")
@@ -65,7 +66,7 @@ func (s *Server) attendanceExport(c *gin.Context) {
 		       )))) FILTER (WHERE a.id IS NOT NULL), 0)::bigint AS total_seconds
 		FROM members m
 		LEFT JOIN attendance_logs a ON a.member_id = m.id
-		    AND a.exit_time IS NOT NULL AND a.exit_time > a.entry_time
+		    AND a.exit_time IS NOT NULL AND a.exit_time > a.entry_time AND a.auto_closed = false
 		WHERE m.academic_year = $3
 		GROUP BY m.id, m.name, m.usn
 		ORDER BY m.name

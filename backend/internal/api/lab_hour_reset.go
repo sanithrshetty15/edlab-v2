@@ -39,6 +39,7 @@ func (s *Server) resetLabHours(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	s.autoCloseBeforeQueries(ctx)
 	query := s.DB.WithContext(ctx).Model(&models.Member{}).
 		Where("academic_year = ?", request.AcademicYear)
 	if len(request.MemberIDs) > 0 {
@@ -62,8 +63,8 @@ func (s *Server) resetLabHours(c *gin.Context) {
 
 	if request.DryRun {
 		c.JSON(http.StatusOK, gin.H{
-			"success": true,
-			"dry_run": true,
+			"success":  true,
+			"dry_run":  true,
 			"affected": len(members),
 		})
 		return
@@ -98,9 +99,9 @@ func (s *Server) resetLabHours(c *gin.Context) {
 	})
 
 	c.JSON(http.StatusOK, gin.H{
-		"success":   true,
-		"affected":  len(members),
-		"reset_at":  now,
+		"success":  true,
+		"affected": len(members),
+		"reset_at": now,
 	})
 }
 

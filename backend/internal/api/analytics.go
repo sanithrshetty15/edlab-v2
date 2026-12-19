@@ -38,6 +38,7 @@ func analyticsDate(c *gin.Context, key string, fallback time.Time) (time.Time, b
 }
 
 func (s *Server) analyticsDashboard(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	today := startOfDay(time.Now())
 	tomorrow := today.AddDate(0, 0, 1)
 	activeUsers := s.DB.Model(&models.User{}).Select("id").Where("active = ?", true)
@@ -45,7 +46,7 @@ func (s *Server) analyticsDashboard(c *gin.Context) {
 	var totalMembers, activeToday, presentNow int64
 	s.DB.Model(&models.Member{}).Where("deleted_at IS NULL").Count(&totalMembers)
 	s.DB.Model(&models.Member{}).Where("deleted_at IS NULL AND created_at >= ? AND created_at < ?", today, tomorrow).Count(&activeToday)
-	s.DB.Model(&models.AttendanceLog{}).Where("entry_date = ? AND exit_time IS NULL", today).Count(&presentNow)
+	s.DB.Model(&models.AttendanceLog{}).Where("attendance_logs.entry_date = ? AND "+latestOpenAttendanceCondition, today).Count(&presentNow)
 
 	var totalItems, availableItems int64
 	s.DB.Model(&models.InventoryItem{}).Where("is_active = ? AND deleted_at IS NULL", true).Count(&totalItems)
@@ -114,6 +115,7 @@ func (s *Server) analyticsDashboard(c *gin.Context) {
 }
 
 func (s *Server) analyticsOverview(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	today := startOfDay(time.Now())
 	tomorrow := today.AddDate(0, 0, 1)
 	activeUsers := s.DB.Model(&models.User{}).Select("id").Where("active = ?", true)
@@ -121,7 +123,7 @@ func (s *Server) analyticsOverview(c *gin.Context) {
 	var totalMembers, activeToday, presentNow int64
 	s.DB.Model(&models.Member{}).Where("deleted_at IS NULL").Count(&totalMembers)
 	s.DB.Model(&models.Member{}).Where("deleted_at IS NULL AND created_at >= ? AND created_at < ?", today, tomorrow).Count(&activeToday)
-	s.DB.Model(&models.AttendanceLog{}).Where("entry_date = ? AND exit_time IS NULL", today).Count(&presentNow)
+	s.DB.Model(&models.AttendanceLog{}).Where("attendance_logs.entry_date = ? AND "+latestOpenAttendanceCondition, today).Count(&presentNow)
 
 	var totalItems, totalAvailable int64
 	s.DB.Model(&models.InventoryItem{}).Where("is_active = ? AND deleted_at IS NULL", true).Count(&totalItems)
@@ -250,6 +252,7 @@ func (s *Server) analyticsMembers(c *gin.Context) {
 }
 
 func (s *Server) analyticsAttendance(c *gin.Context) {
+	s.autoCloseBeforeQueries(c.Request.Context())
 	today := startOfDay(time.Now())
 	dateFrom, ok := analyticsDate(c, "date_from", today.AddDate(0, 0, -30))
 	if !ok {
@@ -261,13 +264,13 @@ func (s *Server) analyticsAttendance(c *gin.Context) {
 	}
 
 	var totalLoginEvents, totalLogoutEvents, uniqueMembers int64
-	s.DB.Model(&models.AttendanceLog{}).Where("entry_date BETWEEN ? AND ? AND exit_time IS NULL", dateFrom, dateTo).Count(&totalLoginEvents)
+	s.DB.Model(&models.AttendanceLog{}).Where("attendance_logs.entry_date BETWEEN ? AND ? AND "+latestOpenAttendanceCondition, dateFrom, dateTo).Count(&totalLoginEvents)
 	s.DB.Model(&models.AttendanceLog{}).Where("entry_date BETWEEN ? AND ? AND exit_time IS NOT NULL", dateFrom, dateTo).Count(&totalLogoutEvents)
 	s.DB.Model(&models.AttendanceLog{}).Where("entry_date BETWEEN ? AND ?", dateFrom, dateTo).
 		Distinct("member_id").Count(&uniqueMembers)
 
 	var presentNow int64
-	s.DB.Model(&models.AttendanceLog{}).Where("entry_date = ? AND exit_time IS NULL", today).Count(&presentNow)
+	s.DB.Model(&models.AttendanceLog{}).Where("attendance_logs.entry_date = ? AND "+latestOpenAttendanceCondition, today).Count(&presentNow)
 
 	var daily []struct {
 		EntryDate      time.Time `gorm:"column:entry_date"`
@@ -276,7 +279,7 @@ func (s *Server) analyticsAttendance(c *gin.Context) {
 		UniqueMembers  int64     `gorm:"column:unique_members"`
 	}
 	s.DB.Model(&models.AttendanceLog{}).
-		Select("entry_date, COUNT(*) AS total_events, COUNT(CASE WHEN exit_time IS NULL THEN 1 END) AS current_present, COUNT(DISTINCT member_id) AS unique_members").
+		Select("entry_date, COUNT(*) AS total_events, COUNT(CASE WHEN attendance_logs.exit_time IS NULL AND attendance_logs.auto_closed = false AND NOT EXISTS (SELECT 1 FROM attendance_logs later WHERE later.member_id = attendance_logs.member_id AND (later.entry_time > attendance_logs.entry_time OR (later.entry_time = attendance_logs.entry_time AND later.id > attendance_logs.id))) THEN 1 END) AS current_present, COUNT(DISTINCT member_id) AS unique_members").
 		Where("entry_date BETWEEN ? AND ?", dateFrom, dateTo).
 		Group("entry_date").Order("entry_date DESC").Scan(&daily)
 	dailyItems := make([]gin.H, 0, len(daily))

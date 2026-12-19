@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ var (
 	attendanceOutcomeValues            = map[string]bool{
 		attendanceOutcomeEntry:          true,
 		attendanceOutcomeExit:           true,
+		attendanceOutcomeAutoLogout:     true,
 		attendanceOutcomeDuplicate:      true,
 		attendanceOutcomeNoMatch:        true,
 		attendanceOutcomeUnknownSlot:    true,
@@ -140,6 +142,7 @@ func attendanceQueryInt64(c *gin.Context, key string) (int64, error) {
 
 func (s *Server) listAttendanceLive(c *gin.Context) {
 	ctx := c.Request.Context()
+	s.autoCloseBeforeQueries(ctx)
 	limit := 30
 	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
 		value, err := strconv.Atoi(raw)
@@ -168,29 +171,46 @@ func (s *Server) listAttendanceLive(c *gin.Context) {
 		return
 	}
 
-	query := s.DB.WithContext(ctx).
-		Preload("DeviceRegistration").
-		Where("event_type = ?", attendanceScanEventType)
-	if afterID > 0 {
-		query = query.Where("id > ?", afterID).Order("id ASC")
-	} else {
-		query = query.Order("id DESC")
-	}
-	if terminalID > 0 {
-		query = query.Where("device_registration_id = ?", terminalID)
-	}
-	if outcome != "" {
-		query = query.Where("payload->>'outcome' = ?", outcome)
-	}
 	var events []models.DeviceEvent
-	if err := query.Limit(limit).Find(&events).Error; err != nil {
-		s.Log.Error("attendance live feed failed", "error", err)
-		fail(c, http.StatusInternalServerError, "Unable to load live attendance")
-		return
+	if outcome != attendanceOutcomeAutoLogout {
+		query := s.DB.WithContext(ctx).
+			Preload("DeviceRegistration").
+			Where("event_type = ?", attendanceScanEventType)
+		if afterID > 0 {
+			query = query.Where("id > ?", afterID).Order("id ASC")
+		} else {
+			query = query.Order("id DESC")
+		}
+		if terminalID > 0 {
+			query = query.Where("device_registration_id = ?", terminalID)
+		}
+		if outcome != "" {
+			query = query.Where("payload->>'outcome' = ?", outcome)
+		}
+		if err := query.Limit(limit).Find(&events).Error; err != nil {
+			s.Log.Error("attendance live feed failed", "error", err)
+			fail(c, http.StatusInternalServerError, "Unable to load live attendance")
+			return
+		}
+		if afterID == 0 {
+			for left, right := 0, len(events)-1; left < right; left, right = left+1, right-1 {
+				events[left], events[right] = events[right], events[left]
+			}
+		}
 	}
-	if afterID == 0 {
-		for left, right := 0, len(events)-1; left < right; left, right = left+1, right-1 {
-			events[left], events[right] = events[right], events[left]
+
+	var autoClosed []models.AttendanceLog
+	if afterID == 0 && (outcome == "" || outcome == attendanceOutcomeAutoLogout) {
+		if err := s.DB.WithContext(ctx).
+			Preload("Member").
+			Where("auto_closed = ?", true).
+			Order("id DESC").Limit(limit).Find(&autoClosed).Error; err != nil {
+			s.Log.Error("attendance live auto logout lookup failed", "error", err)
+			fail(c, http.StatusInternalServerError, "Unable to load live attendance")
+			return
+		}
+		for left, right := 0, len(autoClosed)-1; left < right; left, right = left+1, right-1 {
+			autoClosed[left], autoClosed[right] = autoClosed[right], autoClosed[left]
 		}
 	}
 
@@ -219,8 +239,61 @@ func (s *Server) listAttendanceLive(c *gin.Context) {
 		}
 	}
 
-	items := make([]gin.H, 0, len(events))
+	items := make([]gin.H, 0, len(events)+len(autoClosed))
 	latestID := afterID
+	for i := range autoClosed {
+		log := autoClosed[i]
+		if log.ExitTime == nil {
+			continue
+		}
+		var memberData any
+		if log.Member.ID > 0 {
+			memberData = gin.H{
+				"id":            log.Member.ID,
+				"name":          log.Member.Name,
+				"login_id":      log.Member.LoginID,
+				"usn":           log.Member.USN,
+				"status":        log.Member.Status,
+				"academic_year": log.Member.AcademicYear,
+				"branch":        log.Member.Branch,
+			}
+		} else {
+			var member models.Member
+			if err := s.DB.WithContext(ctx).First(&member, log.MemberID).Error; err == nil && member.ID > 0 {
+				memberData = gin.H{
+					"id":            member.ID,
+					"name":          member.Name,
+					"login_id":      member.LoginID,
+					"usn":           member.USN,
+					"status":        member.Status,
+					"academic_year": member.AcademicYear,
+					"branch":        member.Branch,
+				}
+			}
+		}
+		var memberIdentifier *string
+		if log.Member.LoginID != "" {
+			loginID := log.Member.LoginID
+			memberIdentifier = &loginID
+		}
+		items = append(items, gin.H{
+			"id":                -log.ID,
+			"event_type":        "attendance_log",
+			"outcome":           attendanceOutcomeAutoLogout,
+			"reason":            attendanceOutcomeAutoLogout,
+			"occurred_at":       *log.ExitTime,
+			"received_at":       log.CreatedAt,
+			"synced_late":       false,
+			"time_source":       "server",
+			"fingerprint_slot":  nil,
+			"recorded":          true,
+			"attendance_log_id": log.ID,
+			"member_identifier": memberIdentifier,
+			"member":            memberData,
+			"terminal":          gin.H{"id": 0, "device_uid": "", "name": "System"},
+			"auto_closed":       true,
+		})
+	}
 	for i := range events {
 		event := events[i]
 		if event.ID > latestID {
@@ -261,6 +334,14 @@ func (s *Server) listAttendanceLive(c *gin.Context) {
 			"member":            memberData,
 			"terminal":          terminal,
 		})
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		left, _ := items[i]["occurred_at"].(time.Time)
+		right, _ := items[j]["occurred_at"].(time.Time)
+		return left.Before(right)
+	})
+	if len(items) > limit {
+		items = items[len(items)-limit:]
 	}
 
 	c.JSON(http.StatusOK, gin.H{

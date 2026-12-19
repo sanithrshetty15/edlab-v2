@@ -308,6 +308,7 @@ type AttendanceLog struct {
 	Source          string     `gorm:"default:'manual'" json:"source"` // manual, device, web
 	DeviceReference *string    `json:"device_reference,omitempty"`
 	CreatedByID     *int64     `json:"created_by_id,omitempty"`
+	AutoClosed      bool       `gorm:"default:false" json:"auto_closed"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 

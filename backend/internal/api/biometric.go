@@ -631,6 +631,9 @@ func (s *Server) processFingerprintScan(ctx context.Context, event *models.Devic
 		return err
 	}
 
+	if err := s.closeStaleSessionsForMember(ctx, s.DB.WithContext(ctx), time.Now(), member.ID); err != nil {
+		return err
+	}
 	now := time.Now()
 	result, err := s.applyAttendanceRecord(
 		s.DB.WithContext(ctx),
@@ -673,7 +676,7 @@ func (s *Server) applyAttendanceRecord(
 	var last models.AttendanceLog
 	err := db.
 		Where("member_id = ? AND entry_date = ?", member.ID, today).
-		Order("entry_time DESC").First(&last).Error
+		Order("entry_time DESC, id DESC").First(&last).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
