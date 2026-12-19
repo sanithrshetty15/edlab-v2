@@ -207,14 +207,14 @@ body.password-mode::selection {
 }
 
 .lab-nav-link:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.08);
   color: var(--lab-text);
   transform: translateX(2px);
 }
 
 .lab-nav-link.is-active {
-  background: var(--lab-accent-soft);
-  color: var(--lab-accent-text);
+  background: var(--lab-accent);
+  color: #161616;
   font-weight: 600;
 }
 
