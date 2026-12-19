@@ -1,0 +1,118 @@
+.lab-datatable {
+  display: flex;
+  flex-direction: column;
+}
+
+.lab-datatable__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  border-bottom: 1px solid var(--lab-line);
+  padding: 0.65rem 1rem;
+}
+
+.lab-datatable__count {
+  color: var(--lab-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.lab-datatable__wrap {
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lab-surface-3) transparent;
+}
+
+.lab-datatable__table {
+  width: 100%;
+  min-width: 42rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.lab-datatable__table th {
+  border-bottom: 1px solid var(--lab-line-strong);
+  padding: 0.7rem 0.85rem;
+  color: var(--lab-faint);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.lab-datatable__table td {
+  border-bottom: 1px solid var(--lab-line);
+  padding: 0.78rem 0.85rem;
+  color: var(--lab-text-soft);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  vertical-align: middle;
+}
+
+.lab-datatable__table tbody tr:hover {
+  background: var(--lab-surface-3);
+}
+
+.lab-datatable__table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.lab-datatable__serial {
+  color: var(--lab-text);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lab-datatable__group {
+  background: var(--lab-surface-2);
+}
+
+.lab-datatable__group td {
+  border-bottom: 2px solid var(--lab-line-strong);
+  padding: 0.6rem 0.85rem;
+  color: var(--lab-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.lab-datatable__group-count {
+  font-weight: 600;
+  color: var(--lab-muted);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.875rem;
+}
+
+.lab-datatable__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: none;
+}
+
+.lab-datatable__sort-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  min-width: 0.9rem;
+  max-width: 0.9rem;
+  flex: 0 0 0.9rem;
+}
+
+.lab-datatable__sort-icon.is-desc {
+  transform: rotate(180deg);
+}

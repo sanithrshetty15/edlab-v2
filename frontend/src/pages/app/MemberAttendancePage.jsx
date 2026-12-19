@@ -29,6 +29,9 @@ import {
   titleCase,
 } from "../../utils/format";
 
+formatClockTime;
+  titleCase;
+
 function minutesBetween(start, end) {
   const from = new Date(start).getTime();
   const to = end ? new Date(end).getTime() : Date.now();
@@ -58,12 +61,6 @@ function sessionSpentCell(session) {
 
 const SESSION_COLUMNS = [
   {
-    key: "date",
-    label: "DATE",
-    sortKey: "date",
-    render: (session) => formatDate(session.date),
-  },
-  {
     key: "entered_at",
     label: "ENTERED TIME",
     sortKey: "entered_at",
@@ -84,13 +81,34 @@ const SESSION_COLUMNS = [
 ];
 
 const DEFAULT_FILTERS = {
-  page: 1,
-  pageSize: 10,
   search: "",
   sort: "entered_at",
   order: "desc",
 };
 
+async function fetchAllSessions(query) {
+  const pageSize = 100;
+  const first = await attendanceApi.mySessions({ ...query, page: 1, page_size: pageSize });
+  const sessions = Array.isArray(first?.sessions) ? [...first.sessions] : [];
+  const total_count =
+    first?.total_count ?? first?.pagination?.total_count ?? first?.total ?? sessions.length;
+  const totalPages = Math.max(1, Math.ceil(total_count / pageSize));
+  const maxPages = Math.min(totalPages, 30);
+  if (maxPages > 1) {
+    const rest = await Promise.all(
+      [...Array(maxPages - 1)].map((index) =>
+        attendanceApi.mySessions({ ...query, page: index + 2, page_size: pageSize })
+      )
+    );
+    for (const page of rest) {
+      const pageSessions = Array.isArray(page?.sessions) ? page.sessions : [];
+      sessions.push(...pageSessions);
+    }
+  }
+  return sessions;
+}
+
+// SessionItem component for member attendance timeline
 function SessionItem({ record }) {
   const minutes = minutesBetween(record.entry_time, record.exit_time);
   return (
@@ -120,6 +138,7 @@ function SessionItem({ record }) {
   );
 }
 
+
 export default function MemberAttendancePage() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const sessionsQuery = useMemo(
@@ -143,21 +162,15 @@ export default function MemberAttendancePage() {
     "member-attendance-stats",
   );
   const sessionsResource = useApiResource(
-    () => attendanceApi.mySessions(sessionsQuery),
-    `member-attendance-sessions-${JSON.stringify(sessionsQuery)}`,
+    () => fetchAllSessions(sessionsQuery),
+    "member-attendance-sessions-all",
   );
 
+  const sessions = sessionsResource.data ?? [];
   const today = statsResource.data?.today?.today ?? [];
   const todaySummary = statsResource.data?.today?.summary;
   const daily = statsResource.data?.daily?.daily_summary ?? [];
   const openSessions = statsResource.data?.summary?.summary?.total_login_events ?? 0;
-  const sessions = sessionsResource.data?.sessions ?? [];
-  const sessionsTotal = sessionsResource.data?.total_count
-    ?? sessionsResource.data?.pagination?.total_count
-    ?? sessionsResource.data?.total
-    ?? 0;
-  const sessionsPage = sessionsResource.data?.page ?? filters.page;
-  const sessionsPageSize = sessionsResource.data?.page_size ?? filters.pageSize;
 
   const totalMinutes = today.reduce(
     (sum, record) => sum + minutesBetween(record.entry_time, record.exit_time),
@@ -277,7 +290,7 @@ export default function MemberAttendancePage() {
         </>
       )}
 
-      <Panel title="Your Lab Visit History" padded={false}>
+<Panel title="Your Lab Visit History" padded={false}>
         <DataTable
           columns={SESSION_COLUMNS}
           rows={sessions}
@@ -285,17 +298,13 @@ export default function MemberAttendancePage() {
           error={sessionsResource.error}
           onRetry={sessionsResource.reload}
           serialLabel="#"
-          page={sessionsPage}
-          pageSize={sessionsPageSize}
-          totalCount={sessionsTotal}
-          onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
-          onPageSizeChange={(pageSize) => setFilters((current) => ({ ...current, page: 1, pageSize }))}
+          groupKey="date"
           search={filters.search}
-          onSearchChange={(search) => setFilters((current) => ({ ...current, page: 1, search }))}
+          onSearchChange={(search) => setFilters((current) => ({ ...current, search }))}
           searchPlaceholder="Search lab visits"
           sort={filters.sort}
           sortOrder={filters.order}
-          onSortChange={(sort, order) => setFilters((current) => ({ ...current, page: 1, sort, order }))}
+          onSortChange={(sort, order) => setFilters((current) => ({ ...current, sort, order }))}
           emptyState={
             <EmptyState
               icon={ClockIcon}
@@ -308,7 +317,7 @@ export default function MemberAttendancePage() {
           ariaLabel="Your lab visit history"
           tableClassName="lab-table--compact"
         />
-      </Panel>
+</Panel>
     </>
   );
 }
