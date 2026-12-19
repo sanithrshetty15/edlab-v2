@@ -20,6 +20,8 @@ func (s *Server) registerAttendanceRoutes(api *gin.RouterGroup) {
 	attendance.GET("/daily-summary", s.dailyAttendanceSummary)
 	attendance.GET("/occupancy", s.attendanceOccupancy)
 	attendance.GET("/analytics", s.attendanceAnalytics)
+	attendance.GET("/sessions", s.RequireAdmin(), s.listAttendanceSessions)
+	attendance.GET("/my-sessions", s.listMyAttendanceSessions)
 	attendance.POST("", s.RequireAdmin(), s.createAttendance)
 	attendance.GET("/:id", s.showAttendance)
 	attendance.PATCH("/:id/logout", s.RequireAdmin(), s.recordAttendanceLogout)
