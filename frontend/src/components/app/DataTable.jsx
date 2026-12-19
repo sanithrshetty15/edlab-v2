@@ -1,204 +1,199 @@
-import React from "react";
-import { useCallback, useMemo } from "react";
+import { Fragment, useMemo, useState } from "react";
+import "./DataTable.css";
 import { ArrowUpIcon, SearchIcon } from "./AppIcons";
 import { EmptyState, ErrorState, LoadingState } from "./Ui";
-import { formatDate } from "../../utils/format";
-import "./DataTable.css";
+
+function compareValues(a, b) {
+  if (a === b) return 0;
+  if (a === null || a === undefined) return -1;
+  if (b === null || b === undefined) return 1;
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  return String(a).localeCompare(String(b), undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
 
 export default function DataTable({
-  columns = [],
+  columns,
   rows = [],
   rowKey = (row, index) => row.id ?? index,
   loading = false,
   error = null,
   onRetry,
   emptyState,
-  search = "",
-  onSearchChange,
+  searchText,
   searchPlaceholder = "Search",
-  sort = null,
-  sortOrder = "desc",
-  onSortChange,
-  serialLabel = null,
-  groupKey = null,
+  groupKey,
   groupLabel,
-  onRowClick,
+  defaultSort,
+  defaultOrder = "desc",
+  serialLabel = "SL. NO",
   loadingLabel = "Loading",
-  errorTitle = "Unavailable",
-  ariaLabel = "Table",
-  tableClassName = "",
+  errorTitle = "Records are unavailable",
+  ariaLabel = "Records table",
+  countLabel = "records",
 }) {
-  const normalizedOrder = String(sortOrder || "desc").toLowerCase();
-  const label = groupLabel || formatDate;
+  const [sortKey, setSortKey] = useState(defaultSort);
+  const [sortOrder, setSortOrder] = useState(defaultOrder);
+  const [search, setSearch] = useState("");
 
-  const handleSort = useCallback((sortKey) => {
-    if (!sortKey || !onSortChange) return;
-    const nextOrder = sort === sortKey && normalizedOrder === "asc" ? "desc" : "asc";
-    onSortChange(sortKey, nextOrder);
-  }, [sort, normalizedOrder, onSortChange]);
-
-  const searchRows = useMemo(() => {
-    if (!search) return rows;
-    const q = search.trim().toLowerCase();
-    const keys = columns.map((column) => column.key).filter(Boolean);
-    return rows.filter((row) =>
-      keys.some((key) => {
-        const value = row[key];
-        return value != null && String(value).toLowerCase().includes(q);
-      })
-    );
-  }, [rows, search, columns]);
-
-  const sortedRows = useMemo(() => {
-    let result = searchRows;
-    if (sort) {
-      result = [...searchRows].sort((a, b) => {
-        const av = a[sort];
-        const bv = b[sort];
-        const an = Number(av);
-        const bn = Number(bv);
-        let cmp;
-        if (
-          String(av).trim() !== "" &&
-          String(bv).trim() !== "" &&
-          !Number.isNaN(an) &&
-          !Number.isNaN(bn)
-        ) {
-          cmp = an - bn;
-        } else {
-          cmp = String(av == null ? "" : av).localeCompare(String(bv == null ? "" : bv));
-        }
-        return normalizedOrder === "desc" ? -cmp : cmp;
-      });
-    }
-    return result;
-  }, [searchRows, sort, normalizedOrder]);
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term || !searchText) return rows;
+    return rows.filter((row) => searchText(row).toLowerCase().includes(term));
+  }, [rows, search, searchText]);
 
   const groups = useMemo(() => {
-    if (!groupKey) return null;
-    const map = new Map();
-    for (const row of sortedRows) {
-      const key = row[groupKey];
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(row);
-    }
-    return [...map.entries()].sort(([a], [b]) => {
-      const da = a ? new Date(a).getTime() : NaN;
-      const db = b ? new Date(b).getTime() : NaN;
-      if (Number.isNaN(da) && Number.isNaN(db)) return 0;
-      if (Number.isNaN(da)) return 1;
-      if (Number.isNaN(db)) return -1;
-      return db - da;
+    const column = columns.find((item) => item.key === sortKey);
+    const direction = sortOrder === "asc" ? 1 : -1;
+    const sorter = column?.sortValue
+      ? (a, b) => direction * compareValues(column.sortValue(a), column.sortValue(b))
+      : () => 0;
+
+    const buckets = new Map();
+    filtered.forEach((row) => {
+      const key = groupKey ? groupKey(row) : "all";
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(row);
     });
-  }, [sortedRows, groupKey]);
 
-  const colSpan = (serialLabel ? 1 : 0) + columns.length;
+    return [...buckets.entries()]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([key, items]) => ({ key, items: [...items].sort(sorter) }));
+  }, [columns, filtered, groupKey, sortKey, sortOrder]);
 
-  return (
-    <div className="lab-datatable" aria-busy={loading ? "true" : undefined}>
-      <div className="lab-datatable__toolbar">
-        <label className="lab-search lab-datatable__search">
-          <SearchIcon />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => onSearchChange?.(event.target.value)}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            disabled={loading && !rows.length}
-          />
-        </label>
-        <span className="lab-datatable__count">{searchRows.length} sessions</span>
+  const handleSort = (key) => {
+    if (key === sortKey) {
+      setSortOrder((current) => (current === "asc" ? "desc" : "asc"));
+      return;
+    }
+    setSortKey(key);
+    setSortOrder("asc");
+  };
+
+  let body;
+  if (loading) {
+    body = (
+      <div className="lab-datatable__state">
+        <LoadingState label={loadingLabel} rows={6} />
       </div>
-
-      {loading ? (
-        <div className="lab-datatable__state">
-          <LoadingState label={loadingLabel} rows={6} />
-        </div>
-      ) : error ? (
-        <div className="lab-datatable__state">
-          <ErrorState error={error} onRetry={onRetry} title={errorTitle} />
-        </div>
-      ) : searchRows.length === 0 ? (
-        <div className="lab-datatable__state">
-          {emptyState || (
-            <EmptyState title="No records found" description="Try adjusting the filters or search." />
-          )}
-        </div>
-      ) : (
-        <div className="lab-table-wrap lab-datatable__wrap">
-          <table className={`lab-table lab-datatable__table ${tableClassName}`} aria-label={ariaLabel}>
-            <thead>
-              <tr>
-                {serialLabel && <th scope="col" className="lab-datatable__serial">{serialLabel}</th>}
-                {columns.map((column) => {
-                  const active = column.sortKey && sort === column.sortKey;
-                  return column.sortKey && onSortChange ? (
-                    <th key={column.key} scope="col" aria-sort={active ? normalizedOrder : "none"} className={column.className || undefined}>
+    );
+  } else if (error) {
+    body = (
+      <div className="lab-datatable__state">
+        <ErrorState error={error} onRetry={onRetry} title={errorTitle} />
+      </div>
+    );
+  } else if (rows.length === 0) {
+    body = (
+      <div className="lab-datatable__state">
+        {emptyState || (
+          <EmptyState title="No records found" description="Try adjusting the filters." />
+        )}
+      </div>
+    );
+  } else if (filtered.length === 0) {
+    body = (
+      <div className="lab-datatable__state">
+        <EmptyState title="No matches" description="Nothing matches your search." />
+      </div>
+    );
+  } else {
+    body = (
+      <div className="lab-datatable__wrap">
+        <table className="lab-datatable__table" aria-label={ariaLabel}>
+          <thead>
+            <tr>
+              <th scope="col" className="lab-datatable__serial">{serialLabel}</th>
+              {columns.map((column) => {
+                const active = column.sortValue && sortKey === column.key;
+                return (
+                  <th
+                    key={column.key}
+                    scope="col"
+                    aria-sort={
+                      active ? (sortOrder === "asc" ? "ascending" : "descending") : undefined
+                    }
+                  >
+                    {column.sortValue ? (
                       <button
                         type="button"
-                        className="lab-datatable__sort"
-                        onClick={() => handleSort(column.sortKey)}
+                        className={`lab-datatable__sort${active ? " is-active" : ""}`}
+                        onClick={() => handleSort(column.key)}
                         aria-label={`Sort by ${column.label}`}
                       >
                         <span>{column.label}</span>
-                        {active && <ArrowUpIcon className={`lab-datatable__sort-icon ${normalizedOrder === "desc" ? "is-desc" : ""}`} />}
+                        {active && (
+                          <ArrowUpIcon
+                            className={`lab-datatable__sort-icon${sortOrder === "desc" ? " is-desc" : ""}`}
+                            aria-hidden="true"
+                          />
+                        )}
                       </button>
+                    ) : (
+                      column.label
+                    )}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((group) => (
+              <Fragment key={group.key}>
+                {groupKey && (
+                  <tr className="lab-datatable__group">
+                    <th scope="colgroup" colSpan={columns.length + 1}>
+                      <span>{groupLabel ? groupLabel(group.key) : group.key}</span>
+                      <em>
+                        {group.items.length} {group.items.length === 1 ? "record" : "records"}
+                      </em>
                     </th>
-                  ) : (
-                    <th key={column.key} scope="col" className={column.className || undefined}>
-                      {column.label}
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {groups ? (
-                groups.map(([key, groupRows]) => (
-                  <React.Fragment key={key}>
-                    <tr className="lab-datatable__group">
-                      <td colSpan={colSpan}>
-                        {label(key)}
-                        <span className="lab-datatable__group-count">{groupRows.length} records</span>
-                      </td>
-                    </tr>
-                    {groupRows.map((row, index) => (
-                      <tr
-                        key={rowKey(row, index)}
-                        onClick={onRowClick ? () => onRowClick(row) : undefined}
-                        className={onRowClick ? "is-clickable" : undefined}
-                      >
-                        {serialLabel && <td className="lab-datatable__serial">{index + 1}</td>}
-                        {columns.map((column) => (
-                          <td key={column.key} className={column.className || undefined}>
-                            {column.render ? column.render(row, index) : row[column.key]}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </React.Fragment>
-                ))
-              ) : (
-                sortedRows.map((row, index) => (
-                  <tr
-                    key={rowKey(row, index)}
-                    onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    className={onRowClick ? "is-clickable" : undefined}
-                  >
-                    {serialLabel && <td className="lab-datatable__serial">{index + 1}</td>}
+                  </tr>
+                )}
+                {group.items.map((row, index) => (
+                  <tr key={rowKey(row, index)}>
+                    <td className="lab-datatable__serial">{index + 1}</td>
                     {columns.map((column) => (
-                      <td key={column.key} className={column.className || undefined}>
+                      <td key={column.key}>
                         {column.render ? column.render(row, index) : row[column.key]}
                       </td>
                     ))}
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  return (
+    <div className="lab-datatable" aria-busy={loading ? "true" : undefined}>
+      <div className="lab-datatable__toolbar">
+        {searchText ? (
+          <label className="lab-datatable__search">
+            <SearchIcon />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+            />
+          </label>
+        ) : (
+          <span />
+        )}
+        {!loading && !error && (
+          <p className="lab-datatable__count">
+            {filtered.length} {countLabel}
+          </p>
+        )}
+      </div>
+      {body}
     </div>
   );
 }

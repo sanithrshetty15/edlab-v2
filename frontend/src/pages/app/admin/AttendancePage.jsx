@@ -13,9 +13,7 @@ import {
   AppButton,
   Badge,
   EmptyState,
-  ErrorState,
   Field,
-  LoadingState,
   PageHeader,
   Panel,
   Select,
@@ -38,68 +36,54 @@ import {
   toIsoDate,
   titleCase,
 } from "../../../utils/format";
+import {
+  dateKey,
+  dayHeading,
+  fetchAllSessions,
+  labDateKey,
+} from "../../../utils/fetchAllSessions";
 
 const SOURCE_OPTIONS = ["manual", "biometric", "card", "other"];
 
-function kolkataDate(value) {
-  const date = new Date(value);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
-
-const EVENT_LABELS = {
-  entry: "Entry",
-  exit: "Exit",
-  auto_logout: "Auto logout",
-  duplicate: "Duplicate",
-  no_match: "Not recognized",
-  unknown_slot: "Unmapped slot",
-  member_inactive: "Member inactive",
-  user_disabled: "Account disabled",
+const OUTCOME_META = {
+  entry: { label: "Entry", tone: "success" },
+  exit: { label: "Exit", tone: "info" },
+  auto_logout: { label: "Auto logout", tone: "warning" },
+  duplicate: { label: "Duplicate", tone: "warning" },
+  no_match: { label: "Not recognized", tone: "danger" },
+  unknown_slot: { label: "Unmapped slot", tone: "danger" },
+  member_inactive: { label: "Member inactive", tone: "danger" },
+  user_disabled: { label: "Account disabled", tone: "danger" },
 };
 
-const EVENT_TONES = {
-  entry: "success",
-  exit: "info",
-  auto_logout: "warning",
-  duplicate: "warning",
-  no_match: "danger",
-  unknown_slot: "danger",
-  member_inactive: "danger",
-  user_disabled: "danger",
+const OUTCOME_FALLBACK = {
+  no_match: "Fingerprint not recognized",
+  unknown_slot: "Fingerprint not enrolled on this terminal",
+  member_inactive: "Inactive member",
+  user_disabled: "Disabled member account",
 };
 
-function eventLabel(outcome) {
-  return EVENT_LABELS[outcome] || titleCase(outcome || "event");
+function outcomeMeta(outcome) {
+  return (
+    OUTCOME_META[outcome] || {
+      label: titleCase(outcome || "event"),
+      tone: "neutral",
+    }
+  );
 }
 
-function eventTone(outcome) {
-  return EVENT_TONES[outcome] || "neutral";
-}
-
-function mapLiveEvent(event) {
+function toLiveRow(event) {
   const member = event.member;
-  const unrecognized = event.outcome === "no_match";
-  const terminalName = event.terminal?.name || event.terminal?.device_uid || "Attendance terminal";
   return {
     id: event.id,
-    name: unrecognized ? "Fingerprint not recognized" : (member?.name || "—"),
-    usn: unrecognized ? "-" : (member?.usn || "—"),
-    event: eventLabel(event.outcome),
-    eventTone: eventTone(event.outcome),
-    time: formatTime(event.occurred_at),
-    terminal: terminalName,
-    date: kolkataDate(event.occurred_at),
     occurred_at: event.occurred_at,
+    outcome: event.outcome,
+    name: member?.name || OUTCOME_FALLBACK[event.outcome] || "Attendance event",
+    usn: member?.usn || member?.login_id || "-",
+    terminal: event.terminal?.name || event.terminal?.device_uid || "Attendance terminal",
+    slot: event.fingerprint_slot,
+    syncedLate: Boolean(event.synced_late),
   };
-}
-
-function LiveEventBadge({ row }) {
-  return <Badge tone={row.eventTone}>{row.event}</Badge>;
 }
 
 function ManualAttendanceDialog({ members, onClose, onSaved }) {
@@ -247,31 +231,31 @@ const SESSION_COLUMNS = [
   {
     key: "name",
     label: "NAME",
-    sortKey: "member_name",
+    sortValue: (session) => (session.member_name || session.name || "").toLowerCase(),
     render: (session) => <strong>{session.member_name || session.name || "Unknown member"}</strong>,
   },
   {
     key: "usn",
     label: "USN",
-    sortKey: "usn",
-    render: (session) => session.usn || "—",
+    sortValue: (session) => session.usn || "",
+    render: (session) => session.usn || "-",
   },
   {
     key: "entered_at",
     label: "TIME ENTERED",
-    sortKey: "entered_at",
-    render: (session) => session.entered_at || "—",
+    sortValue: (session) => session.entered_at || "",
+    render: (session) => session.entered_at || "-",
   },
   {
     key: "exited_at",
     label: "EXIT TIME",
-    sortKey: "exited_at",
+    sortValue: (session) => session.exited_at || "99:99:99",
     render: sessionExitCell,
   },
   {
     key: "seconds_spent",
     label: "TIME SPENT",
-    sortKey: "seconds_spent",
+    sortValue: (session) => session.seconds_spent ?? -1,
     render: sessionSpentCell,
   },
 ];
@@ -280,29 +264,40 @@ const LIVE_COLUMNS = [
   {
     key: "name",
     label: "NAME",
+    sortValue: (row) => row.name.toLowerCase(),
     render: (row) => <strong>{row.name}</strong>,
   },
   {
     key: "usn",
     label: "USN",
+    sortValue: (row) => row.usn,
     render: (row) => row.usn,
   },
   {
     key: "event",
     label: "EVENT",
-    sortKey: "event",
-    render: LiveEventBadge,
+    sortValue: (row) => outcomeMeta(row.outcome).label,
+    render: (row) => {
+      const meta = outcomeMeta(row.outcome);
+      return (
+        <>
+          <Badge tone={meta.tone}>{meta.label}</Badge>
+          {row.syncedLate && <Badge tone="neutral">Synced late</Badge>}
+        </>
+      );
+    },
   },
   {
     key: "time",
     label: "TIME",
-    sortKey: "occurred_at",
-    render: (row) => row.time,
+    sortValue: (row) => row.occurred_at,
+    render: (row) => formatTime(row.occurred_at),
   },
   {
     key: "terminal",
     label: "TERMINAL",
-    render: (row) => row.terminal,
+    sortValue: (row) => row.terminal.toLowerCase(),
+    render: (row) => `${row.terminal}${row.slot ? ` · slot ${row.slot}` : ""}`,
   },
 ];
 
@@ -311,51 +306,42 @@ const DEFAULT_FILTERS = {
   memberId: "",
   year: "",
   source: "",
-  search: "",
-  sort: "entered_at",
-  order: "desc",
 };
 
-async function fetchAllSessions(query) {
-  const pageSize = 100;
-  const first = await attendanceApi.sessions({ ...query, page: 1, page_size: pageSize });
-  const sessions = Array.isArray(first?.sessions) ? [...first.sessions] : [];
-  const total_count =
-    first?.total_count ?? first?.pagination?.total_count ?? first?.total ?? sessions.length;
-  const totalPages = Math.max(1, Math.ceil(total_count / pageSize));
-  const maxPages = Math.min(totalPages, 30);
-  if (maxPages > 1) {
-    const rest = await Promise.all(
-      [...Array(maxPages - 1)].map((index) =>
-        attendanceApi.sessions({ ...query, page: index + 2, page_size: pageSize })
-      )
-    );
-    for (const page of rest) {
-      const pageSessions = Array.isArray(page?.sessions) ? page.sessions : [];
-      sessions.push(...pageSessions);
-    }
-  }
-  return sessions;
-}
+const sessionSearchText = (session) =>
+  `${session.member_name || session.name || ""} ${session.usn || ""}`;
+const liveSearchText = (row) => `${row.name} ${row.usn}`;
+const sessionGroupKey = (session) => dateKey(session.date);
+const liveGroupKey = (row) => labDateKey(row.occurred_at);
+const fetchSessionsPage = (query, options) => attendanceApi.sessions(query, options);
 
 export default function AttendancePage() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [formOpen, setFormOpen] = useState(false);
   const [notice, setNotice] = useState(null);
   const [tab, setTab] = useState("live");
-  const [liveSearch, setLiveSearch] = useState("");
 
-  const recordsQuery = useMemo(() => ({}), []);
+  const recordsQuery = useMemo(
+    () => ({
+      date: filters.date || undefined,
+      member_id: filters.memberId || undefined,
+      academic_year: filters.year || undefined,
+      source: filters.source || undefined,
+      sort: "entered_at",
+      order: "desc",
+    }),
+    [filters],
+  );
 
-  const liveQuery = useMemo(() => ({ limit: 50 }), []);
+  const liveQuery = useMemo(() => ({ limit: 100 }), []);
   const analyticsQuery = useMemo(
     () => ({ date_from: daysAgoIso(29), date_to: toIsoDate(new Date()) }),
     [],
   );
 
   const recordsResource = useApiResource(
-    () => fetchAllSessions(recordsQuery),
-    "attendance-sessions-all",
+    () => fetchAllSessions(fetchSessionsPage, recordsQuery),
+    `attendance-sessions-${JSON.stringify(recordsQuery)}`,
   );
   const analyticsResource = useApiResource(
     () => attendanceApi.analytics(analyticsQuery),
@@ -377,17 +363,16 @@ export default function AttendancePage() {
       intervalMs: 3000,
       deps: [liveQuery, refreshKey],
       onData: (result) => {
-        const incoming = Array.isArray(result?.events) ? [...result.events].reverse().map(mapLiveEvent) : [];
-        setLiveEvents(incoming);
+        setLiveEvents(Array.isArray(result?.events) ? result.events : []);
       },
     },
   );
 
   useSilentPoll(
-    () => fetchAllSessions(recordsQuery),
+    (signal) => fetchAllSessions(fetchSessionsPage, recordsQuery, signal),
     {
       enabled: tab === "records",
-      intervalMs: 4000,
+      intervalMs: 15000,
       deps: [recordsQuery, refreshKey],
       onData: (result) => recordsResource.setData(() => result),
     },
@@ -402,24 +387,11 @@ export default function AttendancePage() {
     },
   );
 
-  const allSessions = recordsResource.data ?? [];
-  const sessions = useMemo(() => {
-    return allSessions.filter((session) => {
-      if (filters.date && session.date !== filters.date) return false;
-      if (filters.memberId && String(session.member_id) !== String(filters.memberId)) return false;
-      if (filters.year && String(session.academic_year) !== String(filters.year)) return false;
-      if (filters.source && session.source !== filters.source) return false;
-      return true;
-    });
-  }, [filters.date, filters.memberId, filters.year, filters.source]);
-
+  const sessions = recordsResource.data?.sessions ?? [];
+  const liveRows = useMemo(() => liveEvents.map(toLiveRow), [liveEvents]);
   const analytics = analyticsResource.data?.analytics;
   const members = membersResource.data?.members ?? [];
   const { status: liveStatus, error: liveError } = liveFeed;
-
-  const handleTabChange = useCallback((newTab) => {
-    setTab(newTab);
-  }, []);
 
   const refreshPage = useCallback(() => {
     recordsResource.reload();
@@ -491,14 +463,18 @@ export default function AttendancePage() {
                 id="attendance-filter-date"
                 type="date"
                 value={filters.date}
-                onChange={(event) => setFilters((current) => ({ ...current, date: event.target.value }))}
+                onChange={(event) =>
+                  setFilters((current) => ({ ...current, date: event.target.value }))
+                }
               />
             </Field>
             <Field label="Member" htmlFor="attendance-filter-member" className="lab-field--inline">
               <Select
                 id="attendance-filter-member"
                 value={filters.memberId}
-                onChange={(event) => setFilters((current) => ({ ...current, memberId: event.target.value }))}
+                onChange={(event) =>
+                  setFilters((current) => ({ ...current, memberId: event.target.value }))
+                }
                 className="lab-select--compact"
               >
                 <option value="">All members</option>
@@ -511,7 +487,9 @@ export default function AttendancePage() {
               <Select
                 id="attendance-filter-year"
                 value={filters.year}
-                onChange={(event) => setFilters((current) => ({ ...current, year: event.target.value }))}
+                onChange={(event) =>
+                  setFilters((current) => ({ ...current, year: event.target.value }))
+                }
                 className="lab-select--compact"
               >
                 <option value="">All years</option>
@@ -524,7 +502,9 @@ export default function AttendancePage() {
               <Select
                 id="attendance-filter-source"
                 value={filters.source}
-                onChange={(event) => setFilters((current) => ({ ...current, source: event.target.value }))}
+                onChange={(event) =>
+                  setFilters((current) => ({ ...current, source: event.target.value }))
+                }
                 className="lab-select--compact"
               >
                 <option value="">All sources</option>
@@ -536,7 +516,7 @@ export default function AttendancePage() {
             <AppButton
               variant="ghost"
               size="sm"
-              onClick={() => setFilters(DEFAULT_FILTERS)}
+              onClick={() => setFilters({ ...DEFAULT_FILTERS })}
             >
               Clear filters
             </AppButton>
@@ -550,26 +530,26 @@ export default function AttendancePage() {
               { value: "records", label: "Records" },
             ]}
             value={tab}
-            onChange={handleTabChange}
+            onChange={setTab}
             lab="tabs"
           />
         </div>
 
         {tab === "records" ? (
           <DataTable
+            key="records"
             columns={SESSION_COLUMNS}
             rows={sessions}
-            loading={recordsResource.loading}
+            loading={recordsResource.loading && !recordsResource.data}
             error={recordsResource.error}
             onRetry={recordsResource.reload}
-            serialLabel="SL. NO"
-            groupKey="date"
-            search={filters.search}
-            onSearchChange={(search) => setFilters((current) => ({ ...current, search }))}
+            searchText={sessionSearchText}
             searchPlaceholder="Search name or USN"
-            sort={filters.sort}
-            sortOrder={filters.order}
-            onSortChange={(sort, order) => setFilters((current) => ({ ...current, sort, order }))}
+            groupKey={sessionGroupKey}
+            groupLabel={dayHeading}
+            defaultSort="entered_at"
+            defaultOrder="desc"
+            countLabel="sessions"
             emptyState={
               <EmptyState
                 icon={ClockIcon}
@@ -587,52 +567,32 @@ export default function AttendancePage() {
             loadingLabel="Loading attendance sessions"
             ariaLabel="Attendance sessions"
           />
-        ) : tab === "live" ? (
-          <Panel title="Live feed" subtitle="Fingerprint scans appear here as the attendance terminal submits them.">
-            {liveStatus !== "live" ? (
-              <LoadingState label="Waiting for attendance events" rows={5} />
-            ) : liveError && !liveEvents.length ? (
-              <ErrorState
-                error={liveError}
-                title="The live feed is unavailable"
-                compact
-              />
-            ) : liveEvents.length ? (
-              <DataTable
-                columns={LIVE_COLUMNS}
-                rows={liveEvents}
-                loading={false}
-                serialLabel="SL. NO"
-                groupKey="date"
-                search={liveSearch}
-                onSearchChange={setLiveSearch}
-                searchPlaceholder="Search name, USN or event"
-                sort="occurred_at"
-                sortOrder="desc"
-                emptyState={
-                  <EmptyState
-                    icon={ClockIcon}
-                    title={liveSearch ? "No events match your search" : "No attendance events yet"}
-                    description={
-                      liveSearch
-                        ? "Clear the search to see every scan received by the backend."
-                        : "Scan a finger on an enrolled attendance terminal and the event will appear here within a few seconds."
-                    }
-                  />
-                }
-                errorTitle="Live feed is unavailable"
-                loadingLabel="Loading live feed"
-                ariaLabel="Live attendance feed"
-              />
-            ) : (
+        ) : (
+          <DataTable
+            key="live"
+            columns={LIVE_COLUMNS}
+            rows={liveRows}
+            loading={liveStatus !== "live" && !liveRows.length}
+            error={liveError && !liveRows.length ? liveError : null}
+            searchText={liveSearchText}
+            searchPlaceholder="Search name or USN"
+            groupKey={liveGroupKey}
+            groupLabel={dayHeading}
+            defaultSort="time"
+            defaultOrder="desc"
+            countLabel="scans"
+            emptyState={
               <EmptyState
                 icon={ClockIcon}
                 title="No attendance events yet"
                 description="Scan a finger on an enrolled attendance terminal and the event will appear here within a few seconds."
               />
-            )}
-          </Panel>
-        ) : null}
+            }
+            errorTitle="The live feed is unavailable"
+            loadingLabel="Waiting for attendance events"
+            ariaLabel="Live attendance feed"
+          />
+        )}
       </Panel>
 
       {formOpen && (

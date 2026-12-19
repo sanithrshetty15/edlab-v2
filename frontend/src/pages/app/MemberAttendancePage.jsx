@@ -1,4 +1,3 @@
-import { useMemo, useState } from "react";
 import { attendanceApi } from "../../api/services";
 import { useApiResource } from "../../hooks/useApiResource";
 import DataTable from "../../components/app/DataTable";
@@ -28,9 +27,7 @@ import {
   toIsoDate,
   titleCase,
 } from "../../utils/format";
-
-formatClockTime;
-  titleCase;
+import { dateKey, dayHeading, fetchAllSessions } from "../../utils/fetchAllSessions";
 
 function minutesBetween(start, end) {
   const from = new Date(start).getTime();
@@ -63,52 +60,30 @@ const SESSION_COLUMNS = [
   {
     key: "entered_at",
     label: "ENTERED TIME",
-    sortKey: "entered_at",
-    render: (session) => session.entered_at || "—",
+    sortValue: (session) => session.entered_at || "",
+    render: (session) => session.entered_at || "-",
   },
   {
     key: "exited_at",
     label: "EXIT TIME",
-    sortKey: "exited_at",
+    sortValue: (session) => session.exited_at || "99:99:99",
     render: sessionExitCell,
   },
   {
     key: "seconds_spent",
     label: "TIME SPENT",
-    sortKey: "seconds_spent",
+    sortValue: (session) => session.seconds_spent ?? -1,
     render: sessionSpentCell,
   },
 ];
 
-const DEFAULT_FILTERS = {
-  search: "",
-  sort: "entered_at",
-  order: "desc",
-};
+const SESSIONS_QUERY = { sort: "entered_at", order: "desc" };
 
-async function fetchAllSessions(query) {
-  const pageSize = 100;
-  const first = await attendanceApi.mySessions({ ...query, page: 1, page_size: pageSize });
-  const sessions = Array.isArray(first?.sessions) ? [...first.sessions] : [];
-  const total_count =
-    first?.total_count ?? first?.pagination?.total_count ?? first?.total ?? sessions.length;
-  const totalPages = Math.max(1, Math.ceil(total_count / pageSize));
-  const maxPages = Math.min(totalPages, 30);
-  if (maxPages > 1) {
-    const rest = await Promise.all(
-      [...Array(maxPages - 1)].map((index) =>
-        attendanceApi.mySessions({ ...query, page: index + 2, page_size: pageSize })
-      )
-    );
-    for (const page of rest) {
-      const pageSessions = Array.isArray(page?.sessions) ? page.sessions : [];
-      sessions.push(...pageSessions);
-    }
-  }
-  return sessions;
-}
+const sessionSearchText = (session) =>
+  `${session.date || ""} ${session.entered_at || ""} ${session.exited_at || ""}`;
+const sessionGroupKey = (session) => dateKey(session.date);
+const fetchMySessionsPage = (query, options) => attendanceApi.mySessions(query, options);
 
-// SessionItem component for member attendance timeline
 function SessionItem({ record }) {
   const minutes = minutesBetween(record.entry_time, record.exit_time);
   return (
@@ -138,20 +113,7 @@ function SessionItem({ record }) {
   );
 }
 
-
 export default function MemberAttendancePage() {
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const sessionsQuery = useMemo(
-    () => ({
-      page: filters.page,
-      page_size: filters.pageSize,
-      search: filters.search.trim() || undefined,
-      sort: filters.sort,
-      order: filters.order,
-    }),
-    [filters],
-  );
-
   const statsResource = useApiResource(
     () =>
       Promise.all([
@@ -162,15 +124,15 @@ export default function MemberAttendancePage() {
     "member-attendance-stats",
   );
   const sessionsResource = useApiResource(
-    () => fetchAllSessions(sessionsQuery),
-    "member-attendance-sessions-all",
+    () => fetchAllSessions(fetchMySessionsPage, SESSIONS_QUERY),
+    "member-attendance-sessions",
   );
 
-  const sessions = sessionsResource.data ?? [];
   const today = statsResource.data?.today?.today ?? [];
   const todaySummary = statsResource.data?.today?.summary;
   const daily = statsResource.data?.daily?.daily_summary ?? [];
   const openSessions = statsResource.data?.summary?.summary?.total_login_events ?? 0;
+  const sessions = sessionsResource.data?.sessions ?? [];
 
   const totalMinutes = today.reduce(
     (sum, record) => sum + minutesBetween(record.entry_time, record.exit_time),
@@ -290,21 +252,21 @@ export default function MemberAttendancePage() {
         </>
       )}
 
-<Panel title="Your Lab Visit History" padded={false}>
+      <Panel title="Your Lab Visit History" padded={false}>
         <DataTable
           columns={SESSION_COLUMNS}
           rows={sessions}
-          loading={sessionsResource.loading}
+          loading={sessionsResource.loading && !sessionsResource.data}
           error={sessionsResource.error}
           onRetry={sessionsResource.reload}
           serialLabel="#"
-          groupKey="date"
-          search={filters.search}
-          onSearchChange={(search) => setFilters((current) => ({ ...current, search }))}
+          searchText={sessionSearchText}
           searchPlaceholder="Search lab visits"
-          sort={filters.sort}
-          sortOrder={filters.order}
-          onSortChange={(sort, order) => setFilters((current) => ({ ...current, sort, order }))}
+          groupKey={sessionGroupKey}
+          groupLabel={dayHeading}
+          defaultSort="entered_at"
+          defaultOrder="desc"
+          countLabel="visits"
           emptyState={
             <EmptyState
               icon={ClockIcon}
@@ -315,9 +277,8 @@ export default function MemberAttendancePage() {
           errorTitle="Attendance history is unavailable"
           loadingLabel="Loading attendance history"
           ariaLabel="Your lab visit history"
-          tableClassName="lab-table--compact"
         />
-</Panel>
+      </Panel>
     </>
   );
 }
