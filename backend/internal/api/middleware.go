@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 
 	"github.com/sanithrshetty15/edwinslab/backend/internal/httpx"
 	"github.com/sanithrshetty15/edwinslab/backend/internal/models"
@@ -21,6 +20,31 @@ const (
 	contextDeviceKey  = "current_device"
 	contextSessionKey = "current_session"
 )
+
+type authSessionRow struct {
+	SessionID        int64      `gorm:"column:session_id"`
+	SessionUserID    int64      `gorm:"column:session_user_id"`
+	TokenDigest      string     `gorm:"column:token_digest"`
+	IPAddress        *string    `gorm:"column:ip_address"`
+	UserAgent        *string    `gorm:"column:user_agent"`
+	LastActiveAt     time.Time  `gorm:"column:last_active_at"`
+	ExpiresAt        *time.Time `gorm:"column:expires_at"`
+	SessionCreatedAt time.Time  `gorm:"column:session_created_at"`
+	SessionUpdatedAt time.Time  `gorm:"column:session_updated_at"`
+	Email            string     `gorm:"column:email"`
+	Phone            *string    `gorm:"column:phone"`
+	PasswordDigest   *string    `gorm:"column:password_digest"`
+	Role             string     `gorm:"column:role"`
+	Active           bool       `gorm:"column:active"`
+	UserCreatedAt    time.Time  `gorm:"column:user_created_at"`
+	UserUpdatedAt    time.Time  `gorm:"column:user_updated_at"`
+	AdminID          *int64     `gorm:"column:admin_id"`
+	AdminUserID      *int64     `gorm:"column:admin_user_id"`
+	AdminName        *string    `gorm:"column:admin_name"`
+	AdminIsPrimary   *bool      `gorm:"column:admin_is_primary"`
+	AdminCreatedAt   *time.Time `gorm:"column:admin_created_at"`
+	AdminUpdatedAt   *time.Time `gorm:"column:admin_updated_at"`
+}
 
 func (s *Server) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -36,56 +60,125 @@ func (s *Server) RequireAuth() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		var session models.Session
+		ctx := c.Request.Context()
 		now := time.Now().UTC()
-		if err := s.DB.WithContext(c.Request.Context()).Where("token_digest = ?", s.Security.TokenDigest(token)).First(&session).Error; err != nil {
-			if err == gorm.ErrRecordNotFound {
-				httpx.Unauthorized(c, "Invalid or expired session")
-				c.Abort()
-				return
-			}
-			s.Log.Error("session lookup failed", "error", err)
+		digest := s.Security.TokenDigest(token)
+		adminExpiry := now.Add(s.Config.SessionTTLAdmin)
+		var row authSessionRow
+		query := s.DB.WithContext(ctx).Raw(`
+UPDATE sessions AS s
+SET last_active_at = ?, expires_at = CASE WHEN u.role = 'admin' THEN ? ELSE s.expires_at END, updated_at = ?
+FROM users AS u
+LEFT JOIN admins AS a ON a.user_id = u.id
+WHERE s.user_id = u.id
+  AND s.token_digest = ?
+  AND (s.expires_at IS NULL OR s.expires_at > ?)
+  AND u.active = true
+RETURNING
+  s.id AS session_id,
+  s.user_id AS session_user_id,
+  s.token_digest,
+  s.ip_address,
+  s.user_agent,
+  s.last_active_at,
+  s.expires_at,
+  s.created_at AS session_created_at,
+  s.updated_at AS session_updated_at,
+  u.email,
+  u.phone,
+  u.password_digest,
+  u.role,
+  u.active,
+  u.created_at AS user_created_at,
+  u.updated_at AS user_updated_at,
+  a.id AS admin_id,
+  a.user_id AS admin_user_id,
+  a.name AS admin_name,
+  a.is_primary AS admin_is_primary,
+  a.created_at AS admin_created_at,
+  a.updated_at AS admin_updated_at`,
+			now, adminExpiry, now, digest, now,
+		).Scan(&row)
+		if query.Error != nil {
+			s.Log.Error("session authentication failed", "error", query.Error)
 			httpx.Error(c, http.StatusInternalServerError, "Unable to authenticate")
 			c.Abort()
 			return
 		}
-		if session.ExpiresAt != nil && !session.ExpiresAt.After(now) {
+		if query.RowsAffected == 0 {
+			var inactive struct {
+				Active bool `gorm:"column:active"`
+			}
+			fallback := s.DB.WithContext(ctx).Raw(`
+SELECT u.active
+FROM sessions AS s
+JOIN users AS u ON u.id = s.user_id
+WHERE s.token_digest = ?
+  AND (s.expires_at IS NULL OR s.expires_at > ?)
+LIMIT 1`, digest, now).Scan(&inactive)
+			if fallback.Error != nil {
+				s.Log.Error("session fallback lookup failed", "error", fallback.Error)
+				httpx.Error(c, http.StatusInternalServerError, "Unable to authenticate")
+				c.Abort()
+				return
+			}
+			if fallback.RowsAffected > 0 && !inactive.Active {
+				httpx.Forbidden(c, "Account is inactive")
+				c.Abort()
+				return
+			}
 			httpx.Unauthorized(c, "Invalid or expired session")
 			c.Abort()
 			return
 		}
-		var user models.User
-		if err := s.DB.WithContext(c.Request.Context()).First(&user, session.UserID).Error; err != nil {
-			httpx.Unauthorized(c, "Invalid or expired session")
-			c.Abort()
-			return
-		}
-		if !user.Active {
-			httpx.Forbidden(c, "Account is inactive")
-			c.Abort()
-			return
-		}
 
-		updates := map[string]any{"last_active_at": now}
-		if user.Role == "admin" {
-			updates["expires_at"] = now.Add(s.Config.SessionTTLAdmin)
+		session := models.Session{
+			ID:           row.SessionID,
+			UserID:       row.SessionUserID,
+			TokenDigest:  row.TokenDigest,
+			IPAddress:    row.IPAddress,
+			UserAgent:    row.UserAgent,
+			LastActiveAt: row.LastActiveAt,
+			ExpiresAt:    row.ExpiresAt,
+			CreatedAt:    row.SessionCreatedAt,
+			UpdatedAt:    row.SessionUpdatedAt,
 		}
-		_ = s.DB.WithContext(c.Request.Context()).Model(&models.Session{}).Where("id = ?", session.ID).Updates(updates)
-
+		user := models.User{
+			ID:             row.SessionUserID,
+			Email:          row.Email,
+			Phone:          row.Phone,
+			PasswordDigest: row.PasswordDigest,
+			Role:           row.Role,
+			Active:         row.Active,
+			CreatedAt:      row.UserCreatedAt,
+			UpdatedAt:      row.UserUpdatedAt,
+		}
 		c.Set(contextUserKey, &user)
 		c.Set(contextSessionKey, &session)
 
 		if user.Role == "member" {
 			var member models.Member
-			if err := s.DB.WithContext(c.Request.Context()).Where("user_id = ? AND deleted_at IS NULL", user.ID).First(&member).Error; err == nil {
+			if err := s.DB.WithContext(ctx).Where("user_id = ? AND deleted_at IS NULL", user.ID).First(&member).Error; err == nil {
 				c.Set(contextMemberKey, &member)
 			}
 		}
-		if user.Role == "admin" {
-			var admin models.Admin
-			if err := s.DB.WithContext(c.Request.Context()).Where("user_id = ?", user.ID).First(&admin).Error; err == nil {
-				c.Set(contextAdminKey, &admin)
+		if user.Role == "admin" && row.AdminID != nil {
+			admin := models.Admin{
+				ID:        *row.AdminID,
+				UserID:    user.ID,
+				Name:      *row.AdminName,
+				IsPrimary: row.AdminIsPrimary != nil && *row.AdminIsPrimary,
 			}
+			if row.AdminUserID != nil {
+				admin.UserID = *row.AdminUserID
+			}
+			if row.AdminCreatedAt != nil {
+				admin.CreatedAt = *row.AdminCreatedAt
+			}
+			if row.AdminUpdatedAt != nil {
+				admin.UpdatedAt = *row.AdminUpdatedAt
+			}
+			c.Set(contextAdminKey, &admin)
 		}
 		c.Next()
 	}

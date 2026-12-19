@@ -61,6 +61,7 @@ func (s *Server) Router() *gin.Engine {
 
 	api := router.Group("/api/v1")
 	api.GET("/health", s.health)
+	api.GET("/ping", s.ping)
 
 	s.registerAuthRoutes(api)
 	s.registerGoogleLoginRoutes(api)
@@ -95,6 +96,22 @@ func (s *Server) Router() *gin.Engine {
 		httpx.Error(c, http.StatusMethodNotAllowed, "Method not allowed")
 	})
 	return router
+}
+
+func (s *Server) ping(c *gin.Context) {
+	var one int
+	if err := s.DB.WithContext(c.Request.Context()).Raw("SELECT 1").Scan(&one).Error; err != nil || one != 1 {
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"success": false,
+			"message": "Database unavailable",
+		})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "pong",
+		"status":  "ok",
+	})
 }
 
 func (s *Server) health(c *gin.Context) {

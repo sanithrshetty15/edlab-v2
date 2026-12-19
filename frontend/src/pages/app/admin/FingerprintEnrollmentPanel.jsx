@@ -13,8 +13,8 @@ import { ThreeDotLoader } from "../../../components/app/ThreeDotLoader";
 const READY_READINESS = new Set(["ready", "waiting_for_finger"]);
 const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled", "expired"]);
 const SESSION_TIMEOUT_MS = 2 * 60 * 1000;
-const POLL_INTERVAL_MS = 1000;
-const TERMINAL_POLL_MS = 2000;
+const POLL_INTERVAL_MS = 500;
+const TERMINAL_POLL_MS = 1500;
 const FIRST_READING_MS = 600;
 const SECOND_READING_MS = 500;
 
@@ -328,6 +328,7 @@ export default function FingerprintEnrollmentPanel({
     let timer = null;
 
     const load = async () => {
+      if (sessionRef.current) return;
       if (document.hidden) {
         timer = window.setTimeout(load, TERMINAL_POLL_MS);
         return;
@@ -350,11 +351,8 @@ export default function FingerprintEnrollmentPanel({
         setTerminalError(error);
         setTerminalsLoading(false);
       } finally {
-        if (!cancelled) {
-          timer = window.setTimeout(
-            load,
-            sessionRef.current ? 5000 : TERMINAL_POLL_MS,
-          );
+        if (!cancelled && !sessionRef.current) {
+          timer = window.setTimeout(load, TERMINAL_POLL_MS);
         }
       }
     };
@@ -438,7 +436,7 @@ export default function FingerprintEnrollmentPanel({
     const poll = async () => {
       if (cancelled) return;
       if (document.hidden) {
-        schedule(POLL_INTERVAL_MS);
+        schedule(Math.max(POLL_INTERVAL_MS, 1000));
         return;
       }
       try {
@@ -460,7 +458,7 @@ export default function FingerprintEnrollmentPanel({
         if (cancelled) return;
         setPollError(error);
         const delay = backoffRef.current;
-        backoffRef.current = Math.min(delay * 2, 8000);
+        backoffRef.current = Math.min(delay * 2, 4000);
         schedule(delay);
       }
     };

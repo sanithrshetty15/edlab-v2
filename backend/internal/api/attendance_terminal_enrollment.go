@@ -18,6 +18,7 @@ var (
 	errAttendanceMemberSlotConflict   = errors.New("member already has a different fingerprint slot on this terminal")
 	errAttendanceSlotTaken            = errors.New("fingerprint slot is already assigned to another member")
 	errAttendanceMemberUnavailable    = errors.New("member is no longer available for attendance enrollment")
+	errAttendanceMemberNotFound       = errors.New("member not found")
 )
 
 var attendanceProgressStatuses = map[string]bool{
@@ -359,15 +360,22 @@ func (s *Server) updateAttendanceEnrollmentProgress(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "Unable to update attendance enrollment")
 		return
 	}
-	var updated models.AttendanceEnrollmentSession
-	if err := s.DB.WithContext(c.Request.Context()).First(&updated, session.ID).Error; err != nil {
-		fail(c, http.StatusInternalServerError, "Unable to load attendance enrollment")
-		return
+	session.Status = status
+	session.Attempts++
+	session.ErrorCode = nil
+	session.ErrorMessage = nil
+	session.UpdatedAt = now
+	if session.StartedAt == nil {
+		session.StartedAt = &now
+	}
+	if request.FingerprintSlot != nil {
+		slot := *request.FingerprintSlot
+		session.FingerprintSlot = &slot
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success":    true,
 		"message":    "Attendance enrollment progress recorded",
-		"enrollment": serializeAttendanceEnrollmentSession(&updated, nil, device),
+		"enrollment": serializeAttendanceEnrollmentSession(session, nil, device),
 	})
 }
 
@@ -408,22 +416,29 @@ func (s *Server) applyAttendanceEnrollmentFailure(c *gin.Context, device *models
 		fail(c, http.StatusInternalServerError, "Unable to record attendance enrollment failure")
 		return
 	}
-	var updated models.AttendanceEnrollmentSession
-	if err := s.DB.WithContext(c.Request.Context()).First(&updated, session.ID).Error; err != nil {
-		fail(c, http.StatusInternalServerError, "Unable to load attendance enrollment")
-		return
+	errorMessage := normalizeEnrollmentErrorMessage(message)
+	session.Status = attendanceSessionStatusFailed
+	session.IsActive = false
+	session.CompletedAt = &now
+	session.ErrorCode = normalizedCode
+	session.ErrorMessage = errorMessage
+	session.CleanupRequired = cleanupRequired
+	session.UpdatedAt = now
+	if slot != nil {
+		slotCopy := *slot
+		session.FingerprintSlot = &slotCopy
 	}
-	s.writeDeviceAudit(c, "attendance_enrollment_failed", "AttendanceEnrollmentSession", &updated.ID, gin.H{
+	s.writeDeviceAudit(c, "attendance_enrollment_failed", "AttendanceEnrollmentSession", &session.ID, gin.H{
 		"device_id":        device.ID,
-		"session_uid":      updated.SessionUID,
-		"error_code":       updated.ErrorCode,
-		"error_message":    updated.ErrorMessage,
-		"fingerprint_slot": updated.FingerprintSlot,
+		"session_uid":      session.SessionUID,
+		"error_code":       session.ErrorCode,
+		"error_message":    session.ErrorMessage,
+		"fingerprint_slot": session.FingerprintSlot,
 	})
 	c.JSON(http.StatusOK, gin.H{
 		"success":    true,
 		"message":    "Attendance enrollment failure recorded",
-		"enrollment": serializeAttendanceEnrollmentSession(&updated, nil, device),
+		"enrollment": serializeAttendanceEnrollmentSession(session, nil, device),
 	})
 }
 
@@ -518,18 +533,16 @@ func (s *Server) completeAttendanceEnrollmentSession(c *gin.Context) {
 	}
 
 	var member models.Member
-	if err := s.DB.WithContext(ctx).First(&member, session.MemberID).Error; err != nil {
-		fail(c, http.StatusNotFound, "Member not found")
-		return
-	}
-
 	var mapping *models.BiometricEnrollment
 	activated := false
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockAttendanceMember(tx, member.ID); err != nil {
+		if err := lockAttendanceMember(tx, session.MemberID); err != nil {
 			return err
 		}
-		if err := tx.Where("id = ? AND deleted_at IS NULL", member.ID).First(&member).Error; err != nil {
+		if err := tx.Where("id = ? AND deleted_at IS NULL", session.MemberID).First(&member).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errAttendanceMemberNotFound
+			}
 			return err
 		}
 		if member.Status != "active" && member.Status != memberStatusPendingEnrollment {
@@ -649,6 +662,8 @@ func (s *Server) completeAttendanceEnrollmentSession(c *gin.Context) {
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, errAttendanceMemberNotFound):
+			fail(c, http.StatusNotFound, "Member not found")
 		case errors.Is(err, errAttendanceNonAttendanceMapping),
 			errors.Is(err, errAttendanceMemberSlotConflict),
 			errors.Is(err, errAttendanceSlotTaken),

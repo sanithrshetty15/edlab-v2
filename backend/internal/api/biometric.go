@@ -103,25 +103,31 @@ func (s *Server) authenticateDevice(c *gin.Context) (*models.DeviceRegistration,
 		return nil, false
 	}
 
+	now := time.Now().UTC()
 	var device models.DeviceRegistration
-	var err error
 	if deviceID, tokenVersion, ok := s.parseDeviceToken(token); ok {
-		err = s.DB.WithContext(c.Request.Context()).First(&device, deviceID).Error
-		if err == nil && tokenVersion != device.TokenVersion {
+		result := s.DB.WithContext(c.Request.Context()).Raw(`
+UPDATE device_registrations
+SET last_seen_at = ?, updated_at = ?
+WHERE id = ? AND token_version = ? AND status = 'active'
+RETURNING id, device_uid, name, device_type, api_key_digest, status, token_version, revoked_at, last_seen_at, created_at, updated_at`,
+			now, now, deviceID, tokenVersion,
+		).Scan(&device)
+		if result.Error != nil || result.RowsAffected == 0 {
 			return nil, false
 		}
 	} else {
-		err = s.DB.WithContext(c.Request.Context()).Where("api_key_digest = ?", hashDeviceAPIKey(token)).First(&device).Error
+		result := s.DB.WithContext(c.Request.Context()).Raw(`
+UPDATE device_registrations
+SET last_seen_at = ?, updated_at = ?
+WHERE api_key_digest = ? AND status = 'active'
+RETURNING id, device_uid, name, device_type, api_key_digest, status, token_version, revoked_at, last_seen_at, created_at, updated_at`,
+			now, now, hashDeviceAPIKey(token),
+		).Scan(&device)
+		if result.Error != nil || result.RowsAffected == 0 {
+			return nil, false
+		}
 	}
-	if err != nil {
-		return nil, false
-	}
-	if device.Status != "active" {
-		return nil, false
-	}
-	now := time.Now().UTC()
-	s.DB.WithContext(c.Request.Context()).Model(&models.DeviceRegistration{}).Where("id = ?", device.ID).Update("last_seen_at", now)
-	device.LastSeenAt = &now
 	return &device, true
 }
 

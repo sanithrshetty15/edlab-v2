@@ -57,9 +57,9 @@ const SCAN_ACTIVITY_STATUSES = new Set([
 
 const SESSION_TIMEOUT_MS = 90 * 1000;
 const SCAN_WINDOW_SECONDS = 90;
-const POLL_INTERVAL_MS = 1000;
+const POLL_INTERVAL_MS = 500;
 const MAX_POLL_BACKOFF_MS = 30000;
-const DEVICE_POLL_MS = 3000;
+const DEVICE_POLL_MS = 2000;
 const CAPTURE_FLASH_MS = 900;
 const PICKUP_TIMEOUT_MS = 15000;
 
@@ -725,6 +725,10 @@ export default function FingerprintEnrollmentPanelDoor({
     let timer = null;
 
     const load = async () => {
+      if (document.hidden) {
+        timer = window.setTimeout(load, DEVICE_POLL_MS);
+        return;
+      }
       try {
         const result = await devicesApi.list();
         if (cancelled) return;
@@ -761,7 +765,7 @@ export default function FingerprintEnrollmentPanelDoor({
     const poll = async () => {
       if (cancelled) return;
       if (document.hidden) {
-        schedule(POLL_INTERVAL_MS);
+        schedule(Math.max(POLL_INTERVAL_MS, 1000));
         return;
       }
       controller = new AbortController();

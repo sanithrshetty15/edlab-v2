@@ -612,28 +612,35 @@ func (s *Server) createAttendanceEnrollmentSession(c *gin.Context) {
 		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", attendanceDeviceLockKey(device.ID)).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&models.AttendanceEnrollmentSession{}).
-			Where("device_registration_id = ? AND is_active = true AND expires_at IS NOT NULL AND expires_at <= ?", device.ID, now).
-			Updates(map[string]any{
-				"status":       attendanceSessionStatusExpired,
-				"is_active":    false,
-				"completed_at": now,
-				"updated_at":   now,
-			}).Error; err != nil {
+		var activity struct {
+			ExpiredCount int64 `gorm:"column:expired_count"`
+			ActiveCount  int64 `gorm:"column:active_count"`
+		}
+		if err := tx.Raw(`
+WITH expired AS (
+  UPDATE attendance_enrollment_sessions
+  SET status = ?, is_active = false, completed_at = ?, updated_at = ?
+  WHERE device_registration_id = ? AND is_active = true AND expires_at IS NOT NULL AND expires_at <= ?
+  RETURNING id
+)
+SELECT
+  (SELECT count(*) FROM expired) AS expired_count,
+  (SELECT count(*) FROM attendance_enrollment_sessions
+    WHERE device_registration_id = ? AND is_active = true
+      AND id NOT IN (SELECT id FROM expired)) AS active_count`,
+			attendanceSessionStatusExpired, now, now, device.ID, now, device.ID,
+		).Scan(&activity).Error; err != nil {
 			return err
 		}
-		var active models.AttendanceEnrollmentSession
-		if err := tx.Where("device_registration_id = ? AND is_active = true", device.ID).First(&active).Error; err == nil {
+		if activity.ActiveCount > 0 {
 			return errAttendanceSessionActive
-		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
 		}
 
-		var mapping models.BiometricEnrollment
-		mappingErr := tx.Where("member_id = ? AND device_registration_id = ?", member.ID, device.ID).First(&mapping).Error
 		var slot int
 		switch operation {
 		case attendanceSessionOperationDelete:
+			var mapping models.BiometricEnrollment
+			mappingErr := tx.Where("member_id = ? AND device_registration_id = ?", member.ID, device.ID).First(&mapping).Error
 			if errors.Is(mappingErr, gorm.ErrRecordNotFound) {
 				return errAttendanceMappingNotFound
 			}
@@ -648,29 +655,51 @@ func (s *Server) createAttendanceEnrollmentSession(c *gin.Context) {
 			}
 			slot = *mapping.FingerprintSlot
 		default:
-			if mappingErr == nil {
-				return errAttendanceMemberAlreadyEnrolled
-			}
-			if !errors.Is(mappingErr, gorm.ErrRecordNotFound) {
-				return mappingErr
-			}
 			if request.FingerprintSlot != nil {
-				var count int64
-				if err := tx.Model(&models.BiometricEnrollment{}).
-					Where("device_registration_id = ? AND fingerprint_slot = ?", device.ID, *request.FingerprintSlot).
-					Count(&count).Error; err != nil {
+				var allocation struct {
+					MemberMapping bool `gorm:"column:member_mapping"`
+					SlotTaken     bool `gorm:"column:slot_taken"`
+				}
+				if err := tx.Raw(`
+SELECT
+  EXISTS(SELECT 1 FROM biometric_enrollments WHERE member_id = ? AND device_registration_id = ?) AS member_mapping,
+  EXISTS(SELECT 1 FROM biometric_enrollments WHERE device_registration_id = ? AND fingerprint_slot = ?) AS slot_taken`,
+					member.ID, device.ID, device.ID, *request.FingerprintSlot,
+				).Scan(&allocation).Error; err != nil {
 					return err
 				}
-				if count > 0 {
+				if allocation.MemberMapping {
+					return errAttendanceMemberAlreadyEnrolled
+				}
+				if allocation.SlotTaken {
 					return errAttendanceSlotTaken
 				}
 				slot = *request.FingerprintSlot
 			} else {
-				allocated, err := nextAttendanceSlot(tx, device.ID)
-				if err != nil {
+				var allocation struct {
+					MemberMapping bool `gorm:"column:member_mapping"`
+					FreeSlot      *int `gorm:"column:free_slot"`
+				}
+				if err := tx.Raw(`
+SELECT
+  EXISTS(SELECT 1 FROM biometric_enrollments WHERE member_id = ? AND device_registration_id = ?) AS member_mapping,
+  (SELECT gs FROM generate_series(?::int, ?::int) AS gs
+    WHERE NOT EXISTS (
+      SELECT 1 FROM biometric_enrollments
+      WHERE device_registration_id = ? AND fingerprint_slot = gs
+    )
+    ORDER BY gs LIMIT 1) AS free_slot`,
+					member.ID, device.ID, attendanceSlotMin, attendanceSlotMax, device.ID,
+				).Scan(&allocation).Error; err != nil {
 					return err
 				}
-				slot = allocated
+				if allocation.MemberMapping {
+					return errAttendanceMemberAlreadyEnrolled
+				}
+				if allocation.FreeSlot == nil {
+					return errAttendanceNoFreeSlot
+				}
+				slot = *allocation.FreeSlot
 			}
 		}
 
@@ -755,7 +784,8 @@ func (s *Server) showAttendanceEnrollmentSession(c *gin.Context) {
 		memberPtr = &member
 	}
 	var mapping *models.BiometricEnrollment
-	if session.FingerprintSlot != nil {
+	if session.FingerprintSlot != nil &&
+		(session.Operation == attendanceSessionOperationDelete || !session.IsActive) {
 		var loaded models.BiometricEnrollment
 		if err := s.DB.WithContext(c.Request.Context()).
 			Where("member_id = ? AND device_registration_id = ? AND reader_key = ? AND fingerprint_slot = ?", session.MemberID, device.ID, attendanceReaderKey, *session.FingerprintSlot).

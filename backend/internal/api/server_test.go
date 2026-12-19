@@ -1,6 +1,8 @@
 package api
 
 import (
+	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +45,27 @@ func TestAdminRoutesRegistered(t *testing.T) {
 	}
 
 	t.Log("Admin routes (admin-login and admin-verify-otp) are registered correctly")
+}
+
+func TestPingRouteRegistered(t *testing.T) {
+	server := &Server{}
+	for _, route := range server.Router().Routes() {
+		if route.Method == http.MethodGet && route.Path == "/api/v1/ping" {
+			return
+		}
+	}
+	t.Fatal("expected /api/v1/ping GET route to be registered")
+}
+
+func TestPingEndpointIntegration(t *testing.T) {
+	env := newAttendanceTestEnv(t)
+	recorder := env.request(t, http.MethodGet, "/api/v1/ping", "", "", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("ping status = %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), `"status":"ok"`) {
+		t.Fatalf("unexpected ping response: %s", recorder.Body.String())
+	}
 }
 
 func TestDoorAccessRouteRegistered(t *testing.T) {

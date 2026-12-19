@@ -65,14 +65,6 @@ func (s *Server) createMemberAccount(ctx context.Context, input memberCreationIn
 	if err != nil {
 		return nil, err
 	}
-	if err := s.DB.WithContext(ctx).First(&result.User, result.Member.UserID).Error; err != nil {
-		return nil, &memberCreationError{
-			Code:    "user_load_failed",
-			Status:  http.StatusInternalServerError,
-			Message: "Unable to load created member",
-			Err:     err,
-		}
-	}
 	result.Member.EnrollmentStatus = enrollmentStatusPendingDetails
 	return result, nil
 }
@@ -153,63 +145,57 @@ func (s *Server) createMemberAccountTx(tx *gorm.DB, input memberCreationInput, r
 		password = generatedPassword
 	}
 
-	var count int64
-	if err := tx.Model(&models.Member{}).Where("login_id = ?", loginID).Count(&count).Error; err != nil {
+	var duplicates struct {
+		LoginIDTaken    bool `gorm:"column:login_id_taken"`
+		USNTaken        bool `gorm:"column:usn_taken"`
+		RollNumberTaken bool `gorm:"column:roll_number_taken"`
+		EmailTaken      bool `gorm:"column:email_taken"`
+		PhoneTaken      bool `gorm:"column:phone_taken"`
+	}
+	if err := tx.Raw(`
+SELECT
+  EXISTS(SELECT 1 FROM members WHERE login_id = ?) AS login_id_taken,
+  EXISTS(SELECT 1 FROM members WHERE usn = NULLIF(?::text, '')) AS usn_taken,
+  EXISTS(SELECT 1 FROM members WHERE roll_number = NULLIF(?::text, '')) AS roll_number_taken,
+  EXISTS(SELECT 1 FROM users WHERE LOWER(email) = NULLIF(?::text, '')) AS email_taken,
+  EXISTS(SELECT 1 FROM users WHERE phone = NULLIF(?::text, '')) AS phone_taken`,
+		loginID, usn, roll, email, normalized,
+	).Scan(&duplicates).Error; err != nil {
 		return memberCreationInternalError(err)
 	}
-	if count > 0 {
+	if duplicates.LoginIDTaken {
 		return &memberCreationError{
 			Code:    "login_id_taken",
 			Status:  http.StatusUnprocessableEntity,
 			Message: "This login ID is already registered",
 		}
 	}
-	if usn != "" {
-		if err := tx.Model(&models.Member{}).Where("usn = ?", usn).Count(&count).Error; err != nil {
-			return memberCreationInternalError(err)
-		}
-		if count > 0 {
-			return &memberCreationError{
-				Code:    "usn_taken",
-				Status:  http.StatusUnprocessableEntity,
-				Message: "This USN is already registered",
-			}
+	if duplicates.USNTaken {
+		return &memberCreationError{
+			Code:    "usn_taken",
+			Status:  http.StatusUnprocessableEntity,
+			Message: "This USN is already registered",
 		}
 	}
-	if roll != "" {
-		if err := tx.Model(&models.Member{}).Where("roll_number = ?", roll).Count(&count).Error; err != nil {
-			return memberCreationInternalError(err)
-		}
-		if count > 0 {
-			return &memberCreationError{
-				Code:    "roll_number_taken",
-				Status:  http.StatusUnprocessableEntity,
-				Message: "This roll number is already registered",
-			}
+	if duplicates.RollNumberTaken {
+		return &memberCreationError{
+			Code:    "roll_number_taken",
+			Status:  http.StatusUnprocessableEntity,
+			Message: "This roll number is already registered",
 		}
 	}
-	if email != "" {
-		if err := tx.Model(&models.User{}).Where("LOWER(email) = ?", email).Count(&count).Error; err != nil {
-			return memberCreationInternalError(err)
-		}
-		if count > 0 {
-			return &memberCreationError{
-				Code:    "email_in_use",
-				Status:  http.StatusUnprocessableEntity,
-				Message: "An account with this email already exists",
-			}
+	if duplicates.EmailTaken {
+		return &memberCreationError{
+			Code:    "email_in_use",
+			Status:  http.StatusUnprocessableEntity,
+			Message: "An account with this email already exists",
 		}
 	}
-	if normalized != "" {
-		if err := tx.Model(&models.User{}).Where("phone = ?", normalized).Count(&count).Error; err != nil {
-			return memberCreationInternalError(err)
-		}
-		if count > 0 {
-			return &memberCreationError{
-				Code:    "phone_in_use",
-				Status:  http.StatusUnprocessableEntity,
-				Message: "An account with this phone number already exists",
-			}
+	if duplicates.PhoneTaken {
+		return &memberCreationError{
+			Code:    "phone_in_use",
+			Status:  http.StatusUnprocessableEntity,
+			Message: "An account with this phone number already exists",
 		}
 	}
 
