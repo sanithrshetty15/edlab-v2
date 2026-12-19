@@ -879,11 +879,12 @@ body.password-mode::selection {
 
 .lab-button--danger {
   background: var(--lab-danger);
-  color: #210b09;
+  color: #ffffff;
 }
 
 .lab-button--danger:hover {
   background: #ff9a92;
+  color: #ffffff;
 }
 
 .lab-button--sm {
@@ -5993,6 +5994,10 @@ a.lab-activity__title:hover {
     border-color 220ms ease,
     background 220ms ease,
     transform 220ms ease;
+  box-shadow:
+    0 0 0 1px var(--lab-line),
+    inset 0 0 0 1px var(--lab-line),
+    0 0 8px rgba(197, 255, 65, 0.15);
 }
 
 .lab-scan__fingerprint-icon {
@@ -6006,7 +6011,9 @@ a.lab-activity__title:hover {
     radial-gradient(circle at 50% 45%, rgba(197, 255, 65, 0.14), transparent 68%),
     rgba(197, 255, 65, 0.03);
   color: var(--lab-accent-text);
-  animation: lab-scan-breathe 2.4s ease-in-out infinite;
+  animation:
+    lab-scan-breathe 2.4s ease-in-out infinite,
+    lab-scan-pulse 2s ease-in-out infinite;
 }
 
 .lab-scan__fingerprint.is-reading {
@@ -6209,6 +6216,22 @@ a.lab-activity__title:hover {
   }
   50% {
     transform: scale(1.015);
+  }
+}
+
+@keyframes lab-scan-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px var(--lab-line),
+      inset 0 0 0 1px var(--lab-line),
+      0 0 8px rgba(197, 255, 65, 0.15);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px var(--lab-accent-line),
+      inset 0 0 0 1px var(--lab-accent-line),
+      0 0 20px rgba(197, 255, 65, 0.25);
   }
 }
 
