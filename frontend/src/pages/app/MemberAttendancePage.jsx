@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { attendanceApi } from "../../api/services";
 import { useApiResource } from "../../hooks/useApiResource";
+import DataTable from "../../components/app/DataTable";
 import {
   AppButton,
   Badge,
@@ -8,7 +9,6 @@ import {
   ErrorState,
   LoadingState,
   PageHeader,
-  Pagination,
   Panel,
   StatCard,
 } from "../../components/app/Ui";
@@ -23,6 +23,7 @@ import {
   daysAgoIso,
   formatClockTime,
   formatDate,
+  formatDurationSeconds,
   formatNumber,
   toIsoDate,
   titleCase,
@@ -42,6 +43,53 @@ function formatDuration(minutes) {
   if (!hours) return `${rest}m`;
   return `${hours}h ${String(rest).padStart(2, "0")}m`;
 }
+
+function sessionExitCell(session) {
+  if (session.auto_closed) return <Badge tone="warning">Auto logout</Badge>;
+  if (!session.exited_at) return <Badge tone="accent">In lab</Badge>;
+  return session.exited_at;
+}
+
+function sessionSpentCell(session) {
+  if (!session.exited_at) return "-";
+  if (session.auto_closed) return "00:00:00";
+  return formatDurationSeconds(session.seconds_spent);
+}
+
+const SESSION_COLUMNS = [
+  {
+    key: "date",
+    label: "DATE",
+    sortKey: "date",
+    render: (session) => formatDate(session.date),
+  },
+  {
+    key: "entered_at",
+    label: "ENTERED TIME",
+    sortKey: "entered_at",
+    render: (session) => session.entered_at || "—",
+  },
+  {
+    key: "exited_at",
+    label: "EXIT TIME",
+    sortKey: "exited_at",
+    render: sessionExitCell,
+  },
+  {
+    key: "seconds_spent",
+    label: "TIME SPENT",
+    sortKey: "seconds_spent",
+    render: sessionSpentCell,
+  },
+];
+
+const DEFAULT_FILTERS = {
+  page: 1,
+  pageSize: 10,
+  search: "",
+  sort: "entered_at",
+  order: "desc",
+};
 
 function SessionItem({ record }) {
   const minutes = minutesBetween(record.entry_time, record.exit_time);
@@ -73,26 +121,43 @@ function SessionItem({ record }) {
 }
 
 export default function MemberAttendancePage() {
-  const [page, setPage] = useState(1);
-  const query = useMemo(() => ({ page, per_page: 15 }), [page]);
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const sessionsQuery = useMemo(
+    () => ({
+      page: filters.page,
+      page_size: filters.pageSize,
+      search: filters.search.trim() || undefined,
+      sort: filters.sort,
+      order: filters.order,
+    }),
+    [filters],
+  );
 
-  const resource = useApiResource(
+  const statsResource = useApiResource(
     () =>
       Promise.all([
         attendanceApi.today(),
-        attendanceApi.list(query),
         attendanceApi.dailySummary({ date_from: daysAgoIso(29), date_to: toIsoDate(new Date()) }),
         attendanceApi.summary({ date_from: daysAgoIso(29), date_to: toIsoDate(new Date()) }),
-      ]).then(([today, history, daily, summary]) => ({ today, history, daily, summary })),
-    `member-attendance-${page}`,
+      ]).then(([today, daily, summary]) => ({ today, daily, summary })),
+    "member-attendance-stats",
+  );
+  const sessionsResource = useApiResource(
+    () => attendanceApi.mySessions(sessionsQuery),
+    `member-attendance-sessions-${JSON.stringify(sessionsQuery)}`,
   );
 
-  const today = resource.data?.today?.today ?? [];
-  const todaySummary = resource.data?.today?.summary;
-  const history = resource.data?.history?.attendance ?? [];
-  const historyPagination = resource.data?.history?.pagination;
-  const daily = resource.data?.daily?.daily_summary ?? [];
-  const openSessions = resource.data?.summary?.summary?.total_login_events ?? 0;
+  const today = statsResource.data?.today?.today ?? [];
+  const todaySummary = statsResource.data?.today?.summary;
+  const daily = statsResource.data?.daily?.daily_summary ?? [];
+  const openSessions = statsResource.data?.summary?.summary?.total_login_events ?? 0;
+  const sessions = sessionsResource.data?.sessions ?? [];
+  const sessionsTotal = sessionsResource.data?.total_count
+    ?? sessionsResource.data?.pagination?.total_count
+    ?? sessionsResource.data?.total
+    ?? 0;
+  const sessionsPage = sessionsResource.data?.page ?? filters.page;
+  const sessionsPageSize = sessionsResource.data?.page_size ?? filters.pageSize;
 
   const totalMinutes = today.reduce(
     (sum, record) => sum + minutesBetween(record.entry_time, record.exit_time),
@@ -101,6 +166,11 @@ export default function MemberAttendancePage() {
   const activeNow = today.some((record) => !record.exit_time);
   const daysPresent = daily.length;
 
+  const refreshPage = () => {
+    statsResource.reload();
+    sessionsResource.reload();
+  };
+
   return (
     <>
       <PageHeader
@@ -108,15 +178,19 @@ export default function MemberAttendancePage() {
         title="My attendance"
         description="Your lab check-ins and check-outs, recorded by the lab's attendance system."
         actions={
-          <AppButton variant="outline" onClick={resource.reload} loading={resource.loading}>
+          <AppButton
+            variant="outline"
+            onClick={refreshPage}
+            loading={statsResource.loading || sessionsResource.loading}
+          >
             <RefreshIcon className="h-4 w-4" />
             Refresh
           </AppButton>
         }
       />
 
-      {resource.error ? (
-        <ErrorState error={resource.error} onRetry={resource.reload} title="Attendance is unavailable" />
+      {statsResource.error ? (
+        <ErrorState error={statsResource.error} onRetry={statsResource.reload} title="Attendance is unavailable" />
       ) : (
         <>
           <div className="lab-stat-grid">
@@ -126,21 +200,21 @@ export default function MemberAttendancePage() {
               hint={todaySummary?.unique_members ? "Across the whole lab" : "Your recorded entries"}
               icon={ClockIcon}
               tone="accent"
-              loading={resource.loading}
+              loading={statsResource.loading}
             />
             <StatCard
               label="Time in lab today"
               value={formatDuration(totalMinutes)}
               hint={activeNow ? "A session is currently open" : "Completed sessions only"}
               icon={CheckCircleIcon}
-              loading={resource.loading}
+              loading={statsResource.loading}
             />
             <StatCard
               label="Days present (30d)"
               value={formatNumber(daysPresent)}
               hint="Days with at least one check-in"
               icon={UsersIcon}
-              loading={resource.loading}
+              loading={statsResource.loading}
             />
             <StatCard
               label="Open sessions (30d)"
@@ -148,13 +222,13 @@ export default function MemberAttendancePage() {
               hint="Sessions missing a check-out"
               icon={ShieldIcon}
               tone={openSessions ? "warning" : "neutral"}
-              loading={resource.loading}
+              loading={statsResource.loading}
             />
           </div>
 
           <div className="lab-dashboard-grid">
             <Panel title="Today" subtitle="Your live lab activity for today.">
-              {resource.loading ? (
+              {statsResource.loading ? (
                 <LoadingState rows={3} compact />
               ) : today.length === 0 ? (
                 <EmptyState
@@ -172,7 +246,7 @@ export default function MemberAttendancePage() {
             </Panel>
 
             <Panel title="Last 30 days" subtitle="Daily session rhythm.">
-              {resource.loading ? (
+              {statsResource.loading ? (
                 <LoadingState rows={4} compact />
               ) : daily.length === 0 ? (
                 <EmptyState
@@ -200,66 +274,41 @@ export default function MemberAttendancePage() {
               )}
             </Panel>
           </div>
-
-          <Panel
-            title="Attendance history"
-            subtitle="Newest lab sessions first."
-            padded={false}
-          >
-            {resource.loading ? (
-              <div className="lab-panel__body">
-                <LoadingState rows={5} compact />
-              </div>
-            ) : history.length === 0 ? (
-              <div className="lab-panel__body">
-                <EmptyState
-                  icon={ClockIcon}
-                  title="No attendance recorded"
-                  description="Once the lab records your first check-in, your session history appears here."
-                />
-              </div>
-            ) : (
-              <div className="lab-table-wrap">
-                <table className="lab-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Check-in</th>
-                      <th>Check-out</th>
-                      <th>Duration</th>
-                      <th>Source</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.map((record) => (
-                      <tr key={record.id}>
-                        <td>{formatDate(record.entry_date)}</td>
-                        <td>{formatClockTime(record.entry_time)}</td>
-                        <td>
-                          {record.exit_time
-                            ? formatClockTime(record.exit_time)
-                            : <Badge tone="accent">Open</Badge>}
-                        </td>
-                        <td>{formatDuration(minutesBetween(record.entry_time, record.exit_time))}</td>
-                        <td>{titleCase(record.source || "manual")}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {historyPagination && (
-              <Pagination
-                page={historyPagination.page}
-                totalPages={historyPagination.total_pages}
-                totalCount={historyPagination.total_count}
-                onPageChange={setPage}
-                loading={resource.loading}
-              />
-            )}
-          </Panel>
         </>
       )}
+
+      <Panel title="Your Lab Visit History" padded={false}>
+        <DataTable
+          columns={SESSION_COLUMNS}
+          rows={sessions}
+          loading={sessionsResource.loading}
+          error={sessionsResource.error}
+          onRetry={sessionsResource.reload}
+          serialLabel="#"
+          page={sessionsPage}
+          pageSize={sessionsPageSize}
+          totalCount={sessionsTotal}
+          onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
+          onPageSizeChange={(pageSize) => setFilters((current) => ({ ...current, page: 1, pageSize }))}
+          search={filters.search}
+          onSearchChange={(search) => setFilters((current) => ({ ...current, page: 1, search }))}
+          searchPlaceholder="Search lab visits"
+          sort={filters.sort}
+          sortOrder={filters.order}
+          onSortChange={(sort, order) => setFilters((current) => ({ ...current, page: 1, sort, order }))}
+          emptyState={
+            <EmptyState
+              icon={ClockIcon}
+              title="No attendance recorded"
+              description="Once the lab records your first check-in, your session history appears here."
+            />
+          }
+          errorTitle="Attendance history is unavailable"
+          loadingLabel="Loading attendance history"
+          ariaLabel="Your lab visit history"
+          tableClassName="lab-table--compact"
+        />
+      </Panel>
     </>
   );
 }

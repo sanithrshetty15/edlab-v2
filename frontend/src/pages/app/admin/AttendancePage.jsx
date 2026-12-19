@@ -6,23 +6,19 @@ import {
 } from "../../../api/services";
 import { useApiResource } from "../../../hooks/useApiResource";
 import { useSilentPoll } from "../../../hooks/useSilentPoll";
-import { ConfirmDialog, Modal } from "../../../components/app/Modal";
-import MemberAttendanceDrawer from "../../../components/member/MemberAttendanceDrawer";
+import { Modal } from "../../../components/app/Modal";
+import DataTable from "../../../components/app/DataTable";
 import {
   Alert,
   AppButton,
-  Avatar,
   Badge,
-  DefinitionList,
   EmptyState,
   ErrorState,
   Field,
   LoadingState,
   PageHeader,
-  Pagination,
   Panel,
   Select,
-  StatusBadge,
   StatCard,
   Tabs,
   TextInput,
@@ -38,8 +34,8 @@ import {
 } from "../../../components/app/AppIcons";
 import {
   daysAgoIso,
-  formatClockTime,
   formatDate,
+  formatDurationSeconds,
   formatNumber,
   formatTime,
   toIsoDate,
@@ -243,88 +239,86 @@ function ManualAttendanceDialog({ members, onClose, onSaved }) {
   );
 }
 
-function MemberDetailPanel({ member, onClose }) {
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={member?.name || "Member record"}
-      description={member ? `${member.login_id || "No login ID"} · ${member.email || "No email"}` : undefined}
-      size="lg"
-      footer={
-        <>
-          <AppButton variant="ghost" onClick={onClose}>Close</AppButton>
-        </>
-      }
-    >
-      {member ? (
-        <div className="lab-member-detail">
-          <div className="lab-member-detail__identity">
-            <Avatar name={member.name} size="lg" />
-            <div>
-              <p className="lab-muted lab-small">
-                Member since {formatDate(member.created_at)}
-              </p>
-            </div>
-          </div>
-
-          <DefinitionList
-            items={[
-              { label: "Login ID", value: member.login_id },
-              { label: "USN", value: member.usn },
-              { label: "Academic year", value: member.academic_year ? `Year ${member.academic_year}` : "—" },
-              { label: "Branch", value: member.branch },
-              { label: "Section", value: member.section },
-              { label: "Email", value: member.email },
-              { label: "Phone", value: member.phone || "—" },
-            ]}
-          />
-
-          <div className="lab-member-detail__section">
-            <h3>Status</h3>
-            <StatusBadge status={member.status}>
-              {member.status === "pending_enrollment" ? "Awaiting fingerprint" : undefined}
-            </StatusBadge>
-            {member.must_change_password && <Badge tone="warning">Password reset required</Badge>}
-          </div>
-
-          <div className="lab-member-detail__section">
-            <MemberAttendanceDrawer memberId={member.id} />
-          </div>
-        </div>
-      ) : null}
-    </Modal>
-  );
+function sessionExitCell(session) {
+  if (session.auto_closed) return <Badge tone="warning">Auto logout</Badge>;
+  if (!session.exited_at) return <Badge tone="accent">In lab</Badge>;
+  return session.exited_at;
 }
 
+function sessionSpentCell(session) {
+  if (!session.exited_at) return "-";
+  if (session.auto_closed) return "00:00:00";
+  return formatDurationSeconds(session.seconds_spent);
+}
+
+const SESSION_COLUMNS = [
+  {
+    key: "name",
+    label: "NAME",
+    sortKey: "member_name",
+    render: (session) => <strong>{session.member_name || session.name || "Unknown member"}</strong>,
+  },
+  {
+    key: "usn",
+    label: "USN",
+    sortKey: "usn",
+    render: (session) => session.usn || "—",
+  },
+  {
+    key: "date",
+    label: "DATE",
+    sortKey: "date",
+    render: (session) => formatDate(session.date),
+  },
+  {
+    key: "entered_at",
+    label: "TIME ENTERED",
+    sortKey: "entered_at",
+    render: (session) => session.entered_at || "—",
+  },
+  {
+    key: "exited_at",
+    label: "EXIT TIME",
+    sortKey: "exited_at",
+    render: sessionExitCell,
+  },
+  {
+    key: "seconds_spent",
+    label: "TIME SPENT",
+    sortKey: "seconds_spent",
+    render: sessionSpentCell,
+  },
+];
+
+const DEFAULT_FILTERS = {
+  page: 1,
+  pageSize: 10,
+  date: "",
+  memberId: "",
+  year: "",
+  source: "",
+  search: "",
+  sort: "entered_at",
+  order: "desc",
+};
+
 export default function AttendancePage() {
-  const [filters, setFilters] = useState({
-    page: 1,
-    date: "",
-    memberId: "",
-    branch: "",
-    year: "",
-    source: "",
-    outcomeFilter: "",
-    terminalFilter: "",
-    tab: "live",
-  });
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [formOpen, setFormOpen] = useState(false);
-  const [logoutTarget, setLogoutTarget] = useState(null);
-  const [logoutBusy, setLogoutBusy] = useState(false);
   const [notice, setNotice] = useState(null);
-  const [actionError, setActionError] = useState(null);
   const [tab, setTab] = useState("live");
 
   const recordsQuery = useMemo(
     () => ({
       page: filters.page,
-      per_page: 25,
+      page_size: filters.pageSize,
       date: filters.date || undefined,
       member_id: filters.memberId || undefined,
-      branch: filters.branch || undefined,
       academic_year: filters.year || undefined,
       source: filters.source || undefined,
+      search: filters.search.trim() || undefined,
+      sort: filters.sort,
+      order: filters.order,
     }),
     [filters],
   );
@@ -336,8 +330,8 @@ export default function AttendancePage() {
   );
 
   const recordsResource = useApiResource(
-    () => attendanceApi.list(recordsQuery),
-    `attendance-records-${JSON.stringify(recordsQuery)}`,
+    () => attendanceApi.sessions(recordsQuery),
+    `attendance-sessions-${JSON.stringify(recordsQuery)}`,
   );
   const analyticsResource = useApiResource(
     () => attendanceApi.analytics(analyticsQuery),
@@ -348,7 +342,6 @@ export default function AttendancePage() {
     "attendance-member-options",
   );
 
-  // Silent polling. Each poll replaces data in place; nothing here sets a loading flag.
   const [liveEvents, setLiveEvents] = useState([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const refreshAll = useCallback(() => setRefreshKey((current) => current + 1), []);
@@ -368,8 +361,8 @@ export default function AttendancePage() {
     },
   );
 
-  const recordsPoll = useSilentPoll(
-    (signal) => attendanceApi.list(recordsQuery, { signal }),
+  useSilentPoll(
+    (signal) => attendanceApi.sessions(recordsQuery, { signal }),
     {
       enabled: tab === "records",
       intervalMs: 4000,
@@ -377,8 +370,7 @@ export default function AttendancePage() {
       onData: (result) => recordsResource.setData(() => result),
     },
   );
-  /* eslint-disable no-unused-vars */
-  const statsPoll = useSilentPoll(
+  useSilentPoll(
     (signal) => attendanceApi.analytics(analyticsQuery, { signal }),
     {
       enabled: true,
@@ -388,49 +380,28 @@ export default function AttendancePage() {
     },
   );
 
-  /* eslint-disable no-unused-vars */
-  const records = recordsResource.data?.attendance ?? [];
+  const sessions = recordsResource.data?.sessions ?? [];
+  const sessionsTotal = recordsResource.data?.total_count
+    ?? recordsResource.data?.pagination?.total_count
+    ?? recordsResource.data?.total
+    ?? 0;
+  const sessionsPage = recordsResource.data?.page ?? filters.page;
+  const sessionsPageSize = recordsResource.data?.page_size ?? filters.pageSize;
   const analytics = analyticsResource.data?.analytics;
   const members = membersResource.data?.members ?? [];
-  const activePoll = tab === "live" ? liveFeed : recordsPoll;
-/* eslint-enable no-unused-vars */
-
-  const [detailMember, setDetailMember] = useState(null);
   const { status: liveStatus, error: liveError } = liveFeed;
 
-  const handleTabChange = useCallback(
-    (newTab) => {
-      setTab(newTab);
-      if (newTab === "records") {
-        setFilters((current) => ({ ...current, page: 1, outcomeFilter: "", terminalFilter: "" }));
-      }
-    },
-    [],
-  );
-
-  const handleLogout = async () => {
-    if (!logoutTarget || logoutBusy) return;
-    setLogoutBusy(true);
-    setActionError(null);
-    try {
-      await attendanceApi.recordLogout(logoutTarget.id);
-      setNotice("Logout recorded.");
-      setLogoutTarget(null);
-      refreshAll();
-    } catch (error) {
-      setActionError(error);
-    } finally {
-      setLogoutBusy(false);
+  const handleTabChange = useCallback((newTab) => {
+    setTab(newTab);
+    if (newTab === "records") {
+      setFilters((current) => ({ ...current, page: 1 }));
     }
-  };
-
-  const openMemberDetail = useCallback((member) => {
-    setDetailMember(member);
   }, []);
 
-  const closeMemberDetail = useCallback(() => {
-    setDetailMember(null);
-  }, []);
+  const refreshPage = useCallback(() => {
+    recordsResource.reload();
+    analyticsResource.reload();
+  }, [recordsResource, analyticsResource]);
 
   return (
     <>
@@ -440,7 +411,7 @@ export default function AttendancePage() {
         description="Review lab sessions, record manual entries and close open check-ins."
         actions={
           <>
-            <AppButton variant="outline" onClick={() => recordsResource.reload()} loading={recordsResource.loading}>
+            <AppButton variant="outline" onClick={refreshPage} loading={recordsResource.loading}>
               <RefreshIcon className="h-4 w-4" />
               Refresh
             </AppButton>
@@ -457,12 +428,6 @@ export default function AttendancePage() {
           {notice}
         </Alert>
       )}
-      {actionError && (
-        <Alert tone="danger" title="Action failed" onDismiss={() => setActionError(null)}>
-          {actionError.message}
-        </Alert>
-      )}
-
       <div className="lab-stat-grid lab-stat-grid--4">
         <StatCard
           label="Events in 30 days"
@@ -556,19 +521,7 @@ export default function AttendancePage() {
             <AppButton
               variant="ghost"
               size="sm"
-              onClick={() =>
-                setFilters({
-                  page: 1,
-                  date: "",
-                  memberId: "",
-                  branch: "",
-                  year: "",
-                  source: "",
-                  outcomeFilter: "",
-                  terminalFilter: "",
-                  tab: "records",
-                })
-              }
+              onClick={() => setFilters({ ...DEFAULT_FILTERS })}
             >
               Clear filters
             </AppButton>
@@ -587,16 +540,29 @@ export default function AttendancePage() {
           />
         </div>
 
-        <div className="lab-list-panel__body">
-          {tab === "records" ? (
-            <>{recordsResource.loading ? (
-              <LoadingState rows={8} />
-            ) : recordsResource.error ? (
-              <ErrorState error={recordsResource.error} onRetry={recordsResource.reload} title="Attendance records are unavailable" />
-            ) : records.length === 0 ? (
+        {tab === "records" ? (
+          <DataTable
+            columns={SESSION_COLUMNS}
+            rows={sessions}
+            loading={recordsResource.loading}
+            error={recordsResource.error}
+            onRetry={recordsResource.reload}
+            serialLabel="SL. NO"
+            page={sessionsPage}
+            pageSize={sessionsPageSize}
+            totalCount={sessionsTotal}
+            onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
+            onPageSizeChange={(pageSize) => setFilters((current) => ({ ...current, page: 1, pageSize }))}
+            search={filters.search}
+            onSearchChange={(search) => setFilters((current) => ({ ...current, page: 1, search }))}
+            searchPlaceholder="Search name or USN"
+            sort={filters.sort}
+            sortOrder={filters.order}
+            onSortChange={(sort, order) => setFilters((current) => ({ ...current, page: 1, sort, order }))}
+            emptyState={
               <EmptyState
                 icon={ClockIcon}
-                title="No attendance records found"
+                title="No attendance sessions found"
                 description="Adjust the filters or record a manual entry."
                 action={
                   <AppButton variant="primary" onClick={() => setFormOpen(true)}>
@@ -605,95 +571,40 @@ export default function AttendancePage() {
                   </AppButton>
                 }
               />
+            }
+            errorTitle="Attendance sessions are unavailable"
+            loadingLabel="Loading attendance sessions"
+            ariaLabel="Attendance sessions"
+          />
+        ) : tab === "live" ? (
+          <Panel title="Live feed" subtitle="Fingerprint scans appear here as the attendance terminal submits them.">
+            {liveStatus !== "live" ? (
+              <LoadingState label="Waiting for attendance events" rows={5} />
+            ) : liveError && !liveEvents.length ? (
+              <ErrorState
+                error={liveError}
+                title="The live feed is unavailable"
+                compact
+              />
+            ) : liveEvents.length ? (
+              <ul className="lab-feed lab-live-feed">
+                {liveEvents.map((event) => (
+                  <LiveEvent key={event.id} event={event} />
+                ))}
+              </ul>
             ) : (
-              <div className="lab-table-wrap">
-                <table className="lab-table">
-                  <thead>
-                    <tr>
-                      <th>Member</th>
-                      <th>Date</th>
-                      <th>Entry</th>
-                      <th>Exit</th>
-                      <th>Source</th>
-                      <th>Recorded by</th>
-                      <th aria-label="Actions" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {records.map((record) => (
-                      <tr
-                        key={record.id}
-                        onClick={() => openMemberDetail(record.member)}
-                        style={{ cursor: "pointer" }}
-                      >
-                        <td>
-                          <div className="lab-member-academic">
-                            <strong>{record.member?.name || "Unknown member"}</strong>
-                            <small>{record.member?.login_id || record.member?.usn || "—"}</small>
-                          </div>
-                        </td>
-                        <td>{formatDate(record.entry_date)}</td>
-                        <td>{formatClockTime(record.entry_time)}</td>
-                        <td>
-                          {record.exit_time
-                            ? formatClockTime(record.exit_time)
-                              : <Badge tone="accent" dot>Open</Badge>}
-                        </td>
-                        <td><Badge tone="neutral">{titleCase(record.source)}</Badge></td>
-                        <td>{record.created_by || "Biometric sync"}</td>
-                        <td>
-                          {!record.exit_time && (
-                            <AppButton variant="ghost" size="sm" onClick={() => setLogoutTarget(record)}>
-                              Record logout
-                            </AppButton>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}</>
-          ) : tab === "live" ? (
-            <Panel title="Live feed" subtitle="Fingerprint scans appear here as the attendance terminal submits them.">
-              {liveStatus !== "live" ? (
-                <LoadingState label="Waiting for attendance events" rows={5} />
-              ) : liveError && !liveEvents.length ? (
-                <ErrorState
-                  error={liveError}
-                  title="The live feed is unavailable"
-                  compact
-                />
-              ) : liveEvents.length ? (
-                <ul className="lab-feed lab-live-feed">
-                  {liveEvents.map((event) => (
-                    <LiveEvent key={event.id} event={event} />
-                  ))}
-                </ul>
-              ) : (
-                <EmptyState
-                  icon={ClockIcon}
-                  title={liveEvents.length ? "No events match these filters" : "No attendance events yet"}
-                  description={
-                    liveEvents.length
-                      ? "Clear the filters to see every scan received by the backend."
-                      : "Scan a finger on an enrolled attendance terminal and the event will appear here within a few seconds."
-                  }
-                />
-              )}
-            </Panel>
-          ) : null}
-
-          {recordsResource.data?.pagination && (
-            <Pagination
-              page={recordsResource.data.pagination.page}
-              totalPages={recordsResource.data.pagination.total_pages}
-              totalCount={recordsResource.data.pagination.total_count}
-              onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
-              loading={recordsResource.loading}
-            />
-          )}
-        </div>
+              <EmptyState
+                icon={ClockIcon}
+                title={liveEvents.length ? "No events match these filters" : "No attendance events yet"}
+                description={
+                  liveEvents.length
+                    ? "Clear the filters to see every scan received by the backend."
+                    : "Scan a finger on an enrolled attendance terminal and the event will appear here within a few seconds."
+                }
+              />
+            )}
+          </Panel>
+        ) : null}
       </Panel>
 
       {formOpen && (
@@ -702,23 +613,11 @@ export default function AttendancePage() {
           onClose={() => setFormOpen(false)}
           onSaved={(result) => {
             setNotice(result.message || "Attendance recorded.");
-            recordsResource.reload();
-            analyticsResource.reload();
+            refreshAll();
+            refreshPage();
           }}
         />
       )}
-
-      <ConfirmDialog
-        open={Boolean(logoutTarget)}
-        onClose={() => setLogoutTarget(null)}
-        onConfirm={handleLogout}
-        title="Record logout?"
-        description={`Close the open session for ${logoutTarget?.member?.name || "this member"} at the current time.`}
-        confirmLabel="Record logout"
-        loading={logoutBusy}
-      />
-
-      {detailMember && <MemberDetailPanel member={detailMember} onClose={closeMemberDetail} />}
     </>
   );
 }

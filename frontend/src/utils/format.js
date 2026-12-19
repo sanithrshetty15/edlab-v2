@@ -112,6 +112,16 @@ export function formatHoursMinutes(value) {
   return `${hours}h ${minutes}m`;
 }
 
+export function formatDurationSeconds(value) {
+  const seconds = Math.max(0, Math.floor(Number(value) || 0));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remaining = seconds % 60;
+  return [hours, minutes, remaining]
+    .map((part) => String(part).padStart(2, "0"))
+    .join(":");
+}
+
 export function toIsoDate(date) {
   const value = date instanceof Date ? date : toDate(date);
   if (!value) return "";

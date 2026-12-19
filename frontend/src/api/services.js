@@ -106,6 +106,8 @@ export const attendanceTerminalsApi = {
 
 export const attendanceApi = {
   list: (params, options) => api.get(`${BASE}/attendance`, { query: params, ...options }),
+  sessions: (params, options) => api.get(`${BASE}/attendance/sessions`, { query: params, ...options }),
+  mySessions: (params, options) => api.get(`${BASE}/attendance/my-sessions`, { query: params, ...options }),
   get: (id) => api.get(`${BASE}/attendance/${id}`),
   today: () => api.get(`${BASE}/attendance/today`),
   summary: (params) => api.get(`${BASE}/attendance/summary`, { query: params }),
