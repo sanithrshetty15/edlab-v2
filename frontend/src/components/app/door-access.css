@@ -388,14 +388,14 @@
 
 .lab-door-enroll__step.is-active .lab-door-enroll__step-marker {
   border-color: var(--lab-accent-line);
-  color: var(--lab-accent);
+  color: var(--lab-accent-text);
   box-shadow: 0 0 0 3px rgba(197, 255, 65, 0.05);
 }
 
 .lab-door-enroll__step.is-done .lab-door-enroll__step-marker {
   border-color: var(--lab-accent-line);
   background: var(--lab-accent-soft);
-  color: var(--lab-accent);
+  color: var(--lab-accent-text);
 }
 
 .lab-door-enroll__step-dot {
@@ -453,7 +453,7 @@
   background:
     radial-gradient(circle at 50% 45%, rgba(197, 255, 65, 0.14), transparent 68%),
     rgba(197, 255, 65, 0.03);
-  color: var(--lab-accent);
+  color: var(--lab-accent-text);
   animation: lab-door-enroll-breathe 2.4s ease-in-out infinite;
 }
 
@@ -465,7 +465,7 @@
 }
 
 .lab-door-enroll__finger.is-saving {
-  color: var(--lab-accent);
+  color: var(--lab-accent-text);
 }
 
 .lab-door-enroll__ring {
@@ -513,7 +513,7 @@
   position: absolute;
   inset: -0.35rem;
   border: 2px solid transparent;
-  border-top-color: var(--lab-accent);
+  border-top-color: var(--lab-accent-text);
   border-right-color: var(--lab-accent-line);
   border-radius: 50%;
   animation: lab-door-enroll-spin 1s linear infinite;
@@ -524,7 +524,7 @@
   border-radius: 999px;
   background: var(--lab-accent-soft);
   padding: 0.2rem 0.55rem;
-  color: var(--lab-accent);
+  color: var(--lab-accent-text);
   font-size: 0.56rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -592,7 +592,7 @@
 }
 
 .lab-door-enroll__eyebrow {
-  color: var(--lab-accent);
+  color: var(--lab-accent-text);
   font-size: 0.56rem;
   font-weight: 600;
   letter-spacing: 0.12em;
