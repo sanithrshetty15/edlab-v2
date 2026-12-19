@@ -13,7 +13,7 @@
 .lab-door-form__note {
   margin: 0;
   color: var(--lab-muted);
-  font-size: 0.68rem;
+  font-size: 0.8125rem;
   line-height: 1.6;
 }
 
@@ -26,7 +26,7 @@
   gap: 1rem;
   border: 1px solid var(--lab-line-strong);
   border-radius: var(--lab-radius);
-  background: rgba(255, 255, 255, 0.018);
+  background: var(--lab-surface-3);
   padding: 0.75rem 0.9rem;
 }
 
@@ -39,7 +39,7 @@
 
 .lab-door-success__summary span {
   color: var(--lab-faint);
-  font-size: 0.58rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -47,7 +47,7 @@
 
 .lab-door-success__summary strong {
   color: var(--lab-text);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -60,7 +60,7 @@
 .lab-door-delete > p {
   margin: 0;
   color: var(--lab-muted);
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   line-height: 1.65;
 }
 
@@ -74,7 +74,7 @@
 .lab-door-row-actions .lab-button {
   min-height: 2.1rem;
   padding: 0.3rem 0.6rem;
-  font-size: 0.63rem;
+  font-size: 0.8125rem;
 }
 
 .lab-icon-button.lab-door-icon-danger {
@@ -82,7 +82,7 @@
 }
 
 .lab-icon-button.lab-door-icon-danger:hover {
-  border-color: rgba(255, 130, 120, 0.35);
+  border-color: rgba(153, 27, 27, 0.35);
   background: var(--lab-danger-soft);
   color: var(--lab-danger);
 }
@@ -136,7 +136,7 @@
   border-top: 1px solid var(--lab-line);
   padding-top: 0.85rem;
   color: var(--lab-muted);
-  font-size: 0.66rem;
+  font-size: 0.8125rem;
 }
 
 .lab-door-log__footer .lab-pagination {
@@ -184,7 +184,7 @@
     content: attr(data-label);
     flex: none;
     color: var(--lab-faint);
-    font-size: 0.58rem;
+    font-size: 0.8125rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-align: left;
@@ -210,11 +210,11 @@
   }
 
   .lab-table.lab-door-members tbody td .lab-member-cell strong {
-    font-size: 0.82rem;
+    font-size: 0.875rem;
   }
 
   .lab-table.lab-door-members tbody td .lab-member-cell span {
-    font-size: 0.68rem;
+    font-size: 0.8125rem;
   }
 
   .lab-table.lab-door-members tbody td:last-child {
@@ -269,7 +269,7 @@
     content: attr(data-label);
     flex: none;
     color: var(--lab-faint);
-    font-size: 0.58rem;
+    font-size: 0.8125rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-align: left;
@@ -291,11 +291,11 @@
   }
 
   .lab-table.lab-door-log__table tbody td .lab-member-cell strong {
-    font-size: 0.82rem;
+    font-size: 0.875rem;
   }
 
   .lab-table.lab-door-log__table tbody td .lab-member-cell span {
-    font-size: 0.68rem;
+    font-size: 0.8125rem;
   }
 
   .lab-door-log__footer {
@@ -357,7 +357,7 @@
   border-radius: var(--lab-radius-sm);
   padding: 0.4rem 0.55rem;
   color: var(--lab-faint);
-  font-size: 0.62rem;
+  font-size: 0.8125rem;
   line-height: 1.3;
   transition:
     border-color 180ms ease,
@@ -367,7 +367,7 @@
 
 .lab-door-enroll__step.is-active {
   border-color: var(--lab-accent-line);
-  background: rgba(197, 255, 65, 0.05);
+  background: rgba(179, 239, 49, 0.2);
   color: var(--lab-text-soft);
 }
 
@@ -389,7 +389,7 @@
 .lab-door-enroll__step.is-active .lab-door-enroll__step-marker {
   border-color: var(--lab-accent-line);
   color: var(--lab-accent-text);
-  box-shadow: 0 0 0 3px rgba(197, 255, 65, 0.05);
+  box-shadow: 0 0 0 3px rgba(179, 239, 49, 0.2);
 }
 
 .lab-door-enroll__step.is-done .lab-door-enroll__step-marker {
@@ -430,8 +430,8 @@
   border: 1px solid var(--lab-line);
   border-radius: 50%;
   background:
-    radial-gradient(circle at 50% 45%, rgba(197, 255, 65, 0.06), transparent 65%),
-    rgba(255, 255, 255, 0.014);
+    radial-gradient(circle at 50% 45%, rgba(179, 239, 49, 0.18), transparent 65%),
+    rgba(22, 22, 22, 0.025);
   color: var(--lab-faint);
   transition:
     color 220ms ease,
@@ -451,8 +451,8 @@
 .lab-door-enroll__finger.is-scan2_waiting {
   border-color: var(--lab-accent-line);
   background:
-    radial-gradient(circle at 50% 45%, rgba(197, 255, 65, 0.14), transparent 68%),
-    rgba(197, 255, 65, 0.03);
+    radial-gradient(circle at 50% 45%, rgba(179, 239, 49, 0.3), transparent 68%),
+    rgba(179, 239, 49, 0.12);
   color: var(--lab-accent-text);
   animation: lab-door-enroll-breathe 2.4s ease-in-out infinite;
 }
@@ -460,7 +460,7 @@
 .lab-door-enroll__finger.is-scan1_captured,
 .lab-door-enroll__finger.is-scan2_captured,
 .lab-door-enroll__finger.is-success {
-  border-color: rgba(139, 232, 155, 0.5);
+  border-color: rgba(22, 101, 52, 0.5);
   color: var(--lab-success);
 }
 
@@ -490,7 +490,7 @@
   height: 2px;
   border-radius: 999px;
   background: linear-gradient(90deg, transparent, var(--lab-accent), transparent);
-  box-shadow: 0 0 18px rgba(197, 255, 65, 0.7);
+  box-shadow: 0 0 18px rgba(120, 170, 20, 0.55);
   animation: lab-door-enroll-sweep 1.2s ease-in-out infinite;
 }
 
@@ -504,7 +504,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--lab-accent);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--lab-shadow);
   color: #10150e;
   animation: lab-door-enroll-pop 240ms ease both;
 }
@@ -525,7 +525,7 @@
   background: var(--lab-accent-soft);
   padding: 0.2rem 0.55rem;
   color: var(--lab-accent-text);
-  font-size: 0.56rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -541,13 +541,13 @@
   border-radius: 999px;
   padding: 0.45rem 0.8rem;
   color: var(--lab-muted);
-  font-size: 0.62rem;
+  font-size: 0.8125rem;
 }
 
 .lab-door-enroll__countdown strong {
   min-width: 2.2rem;
   color: var(--lab-text);
-  font-size: 0.68rem;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -570,7 +570,7 @@
 }
 
 .lab-door-enroll__countdown.is-urgent {
-  border-color: rgba(255, 200, 97, 0.4);
+  border-color: rgba(146, 64, 14, 0.4);
   color: var(--lab-warning);
 }
 
@@ -593,7 +593,7 @@
 
 .lab-door-enroll__eyebrow {
   color: var(--lab-accent-text);
-  font-size: 0.56rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -611,7 +611,7 @@
   max-width: 38ch;
   margin: 0;
   color: var(--lab-muted);
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   line-height: 1.6;
 }
 
@@ -621,7 +621,7 @@
   gap: 0.3rem;
   margin-top: 0.2rem;
   color: var(--lab-warning);
-  font-size: 0.6rem;
+  font-size: 0.8125rem;
 }
 
 .lab-door-enroll__failure {
@@ -629,7 +629,7 @@
   flex-direction: column;
   align-items: center;
   gap: 0.6rem;
-  border: 1px solid rgba(255, 130, 120, 0.28);
+  border: 1px var(--lab-line);
   border-radius: var(--lab-radius);
   background: var(--lab-danger-soft);
   padding: 1.15rem;
@@ -642,7 +642,7 @@
   height: 2.6rem;
   place-items: center;
   border-radius: 50%;
-  background: rgba(255, 130, 120, 0.14);
+  background: var(--lab-danger-soft);
   color: var(--lab-danger);
 }
 
@@ -657,7 +657,7 @@
   max-width: 40ch;
   margin: 0;
   color: var(--lab-muted);
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   line-height: 1.6;
 }
 
@@ -667,7 +667,7 @@
   padding: 0.15rem 0.5rem;
   color: var(--lab-faint);
   font-family: var(--lab-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 0.56rem;
+  font-size: 0.8125rem;
 }
 
 .lab-door-enroll__failure .lab-button {
@@ -689,7 +689,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--lab-accent);
-  box-shadow: 0 14px 40px rgba(197, 255, 65, 0.18);
+  box-shadow: 0 14px 40px rgba(120, 170, 20, 0.28);
   color: #10150e;
   animation: lab-door-enroll-pop 260ms ease both;
 }
@@ -704,7 +704,7 @@
 .lab-door-enroll__success-copy p {
   margin: 0;
   color: var(--lab-muted);
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   line-height: 1.6;
 }
 
@@ -717,7 +717,7 @@
   gap: 0.75rem;
   border: 1px solid var(--lab-line-strong);
   border-radius: var(--lab-radius);
-  background: rgba(255, 255, 255, 0.018);
+  background: var(--lab-surface-3);
   padding: 0.75rem 0.9rem;
   text-align: left;
 }
@@ -731,7 +731,7 @@
 
 .lab-door-enroll__summary span {
   color: var(--lab-faint);
-  font-size: 0.56rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -740,7 +740,7 @@
 .lab-door-enroll__summary strong {
   overflow-wrap: anywhere;
   color: var(--lab-text);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -808,7 +808,7 @@
   .lab-door-enroll__step {
     gap: 0.35rem;
     padding: 0.3rem 0.4rem;
-    font-size: 0.56rem;
+    font-size: 0.8125rem;
   }
 
   .lab-door-enroll__finger {

@@ -286,10 +286,10 @@ body.password-mode::selection {
   z-index: 55;
   inset: 0;
   display: none;
-  background: rgba(7, 9, 6, 0.68);
-  opacity: 0;
-  transition: opacity 220ms ease;
-  backdrop-filter: blur(4px);
+  background: var(--lab-bg-raised);
+  cursor: default;
+  backdrop-filter: blur(7px);
+  animation: lab-fade 160ms ease both;
 }
 
 .lab-sidebar-backdrop.is-visible {
@@ -317,7 +317,7 @@ body.password-mode::selection {
   justify-content: space-between;
   gap: 1rem;
   border-bottom: 1px solid var(--lab-line);
-  background: rgba(15, 18, 14, 0.78);
+  background: rgba(var(--lab-bg), 0.88);
   padding: 0.75rem clamp(1.1rem, 3vw, 2.5rem);
   backdrop-filter: blur(18px);
 }
@@ -424,8 +424,8 @@ body.password-mode::selection {
   overflow: hidden;
   border: 1px solid var(--lab-line-strong);
   border-radius: var(--lab-radius);
-  background: #191e17;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+  background: var(--lab-surface);
+  box-shadow: var(--lab-shadow);
   animation: lab-pop 160ms ease both;
 }
 
@@ -568,7 +568,7 @@ body.password-mode::selection {
 }
 
 .lab-text-link:hover {
-  color: #ddff8f;
+  color: var(--lab-accent-text);
 }
 
 .lab-inline-link-row {
@@ -618,7 +618,7 @@ body.password-mode::selection {
   background:
     linear-gradient(155deg, rgba(255, 255, 255, 0.025), transparent 55%),
     var(--lab-surface);
-  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--lab-shadow);
 }
 
 .lab-panel__head {
@@ -775,7 +775,7 @@ body.password-mode::selection {
 
 /* Dark-on-light variant (for primary buttons) */
 .lab-dot-loader--dark .lab-dot-loader__dot {
-  background: #10140c;
+  background: var(--lab-accent-text);
 }
 
 /* Reduced motion: fade instead of bounce */
@@ -1244,7 +1244,7 @@ body.password-mode::selection {
 
 .lab-alert__body code {
   border-radius: 0.3rem;
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--lab-surface-2);
   padding: 0.1rem 0.3rem;
   font-size: 0.68rem;
   overflow-wrap: anywhere;
@@ -1295,7 +1295,7 @@ body.password-mode::selection {
   min-height: 2.85rem;
   border: 1px solid var(--lab-line-strong);
   border-radius: 0.65rem;
-  background: rgba(7, 9, 6, 0.34);
+  background: var(--lab-surface);
   padding: 0.68rem 0.85rem;
   font-family: var(--font-poppins);
   font-size: 0.92rem;
@@ -1311,7 +1311,7 @@ body.password-mode::selection {
   opacity: 0.7;
 }
 
-/* Keep browser autofill on the same dark surface with light text. */
+/* Keep browser autofill on the same light surface with dark text. */
 .lab-input:-webkit-autofill,
 .lab-input:-webkit-autofill:hover,
 .lab-input:-webkit-autofill:focus,
@@ -1319,14 +1319,14 @@ body.password-mode::selection {
   -webkit-text-fill-color: var(--lab-text);
   caret-color: var(--lab-text);
   transition: background-color 9999s ease-out 0s;
-  -webkit-box-shadow: 0 0 0 1000px #0d110c inset;
-  box-shadow: 0 0 0 1000px #0d110c inset;
+  -webkit-box-shadow: 0 0 0 1000px var(--lab-bg-raised) inset;
+  box-shadow: 0 0 0 1000px var(--lab-bg-raised) inset;
 }
 
 .lab-input:focus {
   outline: none;
   border-color: var(--lab-accent-line);
-  background: rgba(7, 9, 6, 0.52);
+  background: var(--lab-surface);
   box-shadow: 0 0 0 3px rgba(197, 255, 65, 0.08);
 }
 
@@ -1374,7 +1374,7 @@ body.password-mode::selection {
 }
 
 .lab-select option {
-  background: #181d16;
+  background: var(--lab-surface);
   color: var(--lab-text);
 }
 
@@ -1479,7 +1479,7 @@ body.password-mode::selection {
   justify-content: center;
   border: 1px solid var(--lab-line-strong);
   border-radius: 0.28rem;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--lab-surface-2);
   margin-top: 0.1rem;
   transition:
     background 160ms ease,
@@ -1536,7 +1536,7 @@ body.password-mode::selection {
   gap: 0.2rem;
   border: 1px solid var(--lab-line);
   border-radius: 0.65rem;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--lab-surface-2);
   padding: 0.2rem;
 }
 
@@ -1562,7 +1562,7 @@ body.password-mode::selection {
 .lab-segmented__item.is-active {
   background: var(--lab-surface-3);
   color: var(--lab-accent-text);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.24);
+  box-shadow: var(--lab-shadow);
 }
 
 .lab-tabs {
@@ -1901,7 +1901,7 @@ body.password-mode::selection {
   min-height: 2.25rem;
   border: 1px solid var(--lab-line);
   border-radius: 0.6rem;
-  background: rgba(6, 8, 5, 0.28);
+  background: var(--lab-surface);
   padding: 0.42rem 0.7rem 0.42rem 2.15rem;
   font-family: inherit;
   font-size: 0.7rem;
@@ -2032,7 +2032,7 @@ body.password-mode::selection {
 }
 
 .lab-member-card:hover {
-  box-shadow: 0 4px 12px rgba(28, 28, 28, 0.08);
+  box-shadow: var(--lab-shadow);
 }
 
 .lab-member-card__avatar {
@@ -2212,7 +2212,7 @@ body.password-mode::selection {
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(5, 7, 4, 0.74);
+  background: rgba(22, 22, 22, 0.35);
   cursor: default;
   backdrop-filter: blur(7px);
   animation: lab-fade 160ms ease both;
@@ -2238,8 +2238,8 @@ body.password-mode::selection {
   overflow: hidden;
   border: 1px solid var(--lab-line-strong);
   border-radius: var(--lab-radius-lg);
-  background: #171c15;
-  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.55);
+  background: var(--lab-surface);
+  box-shadow: var(--lab-shadow);
   animation: lab-modal-in 200ms ease both;
 }
 
@@ -2301,7 +2301,7 @@ body.password-mode::selection {
   gap: 0.5rem;
   border-top: 1px solid var(--lab-line);
   padding: 0.85rem 1.2rem;
-  background: rgba(0, 0, 0, 0.13);
+  background: var(--lab-surface-2);
 }
 
 /* --------------------------------------------------------------------------
@@ -2581,19 +2581,19 @@ body.password-mode::selection {
 
 .login-google-button {
   width: 100%;
-  background: #ffffff;
-  border-color: rgba(255, 255, 255, 0.9);
-  color: #202124;
+  background: var(--lab-surface);
+  border-color: var(--lab-line);
+  color: var(--lab-text);
   font-size: 0.85rem;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--lab-shadow);
 }
 
 .login-google-button:hover {
-  background: #f4f5f7;
-  border-color: #ffffff;
-  color: #202124;
+  background: var(--lab-surface-2);
+  border-color: var(--lab-accent-line);
+  color: var(--lab-text);
 }
 
 .login-google-button--disabled {
@@ -2634,7 +2634,7 @@ body.password-mode::selection {
 }
 
 .login-help a:hover {
-  color: #ddff8f;
+  color: var(--lab-accent-text);
 }
 
 .login-legal {
@@ -3015,7 +3015,7 @@ body.password-mode::selection {
 
 .lab-profile-summary__body .lab-avatar {
   border: 3px solid var(--lab-surface);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--lab-shadow);
 }
 
 .lab-profile-summary__identity {
@@ -4278,7 +4278,7 @@ a.lab-activity__title:hover {
 
 .lab-composer {
   border-top: 1px solid var(--lab-line);
-  background: rgba(0, 0, 0, 0.12);
+  background: var(--lab-surface);
   padding: 0.8rem 1rem 0.9rem;
 }
 
@@ -4750,7 +4750,7 @@ a.lab-activity__title:hover {
   .lab-sidebar {
     transform: translateX(-102%);
     transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
-    box-shadow: 30px 0 80px rgba(0, 0, 0, 0.3);
+    box-shadow: var(--lab-shadow);
   }
 
   .lab-sidebar.is-open {
@@ -5143,11 +5143,11 @@ a.lab-activity__title:hover {
   height: 1.05rem;
   align-items: center;
   justify-content: center;
-  border: 2px solid #0f120e;
+  border: 2px var(--lab-line);
   border-radius: 999px;
   background: var(--lab-accent);
   padding: 0 0.2rem;
-  color: #101408;
+  color: var(--lab-accent-text);
   font-size: 0.5rem;
   font-weight: 700;
   line-height: 1;
@@ -6059,7 +6059,7 @@ a.lab-activity__title:hover {
   place-items: center;
   border-radius: 50%;
   background: var(--lab-accent);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--lab-shadow);
   color: #10150e;
   animation: lab-scan-pop 240ms ease both;
 }
@@ -6763,5 +6763,345 @@ a.lab-activity__title:hover {
   .lab-live-event__time {
     align-items: flex-start;
     margin-left: 0;
+  }
+}
+
+/* ========================================================================== 
+   Edwins Lab portal — light theme refinement
+   Keep portal surfaces light across administrator and member workspaces.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+  --lab-bg: #f6f8fb;
+  --lab-bg-raised: #ffffff;
+  --lab-surface: #ffffff;
+  --lab-surface-2: #f1f4f8;
+  --lab-surface-3: #e8edf4;
+  --lab-line: #e2e8f0;
+  --lab-line-strong: #cbd5e1;
+  --lab-text: #172033;
+  --lab-text-soft: #344054;
+  --lab-muted: #667085;
+  --lab-faint: #8792a5;
+  --lab-accent: #b5e84b;
+  --lab-accent-strong: #a5d936;
+  --lab-accent-soft: #f0f8d9;
+  --lab-accent-line: #c7df8a;
+  --lab-accent-text: #385314;
+  --lab-shadow: 0 8px 28px rgba(15, 23, 42, 0.055);
+}
+
+body.app-mode,
+body.login-mode,
+body.password-mode {
+  background: var(--lab-bg) !important;
+  color: var(--lab-text) !important;
+}
+
+.lab-app {
+  background: #f6f8fb !important;
+  color: var(--lab-text) !important;
+}
+
+.lab-app::before {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.055) 1px, transparent 1px) !important;
+  opacity: 0.55;
+}
+
+.lab-sidebar {
+  background: var(--lab-bg-raised) !important;
+  color: var(--lab-text) !important;
+  border-right: 1px solid var(--lab-line) !important;
+  box-shadow: var(--lab-shadow) !important;
+}
+
+.lab-sidebar__brand,
+.lab-sidebar__footer {
+  border-color: var(--lab-line) !important;
+}
+
+.lab-sidebar__kicker,
+.lab-nav-group__label,
+.lab-sidebar__role,
+.lab-sidebar__site-link {
+  color: var(--lab-muted) !important;
+}
+
+.lab-nav-link {
+  color: #475467 !important;
+}
+
+.lab-nav-link:hover {
+  background: #f1f5f9 !important;
+  color: #172033 !important;
+}
+
+.lab-nav-link.is-active {
+  background: var(--lab-accent-soft) !important;
+  color: var(--lab-accent-text) !important;
+}
+
+.lab-nav-link__rail {
+  box-shadow: none !important;
+}
+
+.lab-sidebar__user,
+.lab-topbar__crumb strong,
+.lab-user-trigger,
+.lab-user-trigger__copy span,
+.lab-user-menu__head p {
+  color: var(--lab-text) !important;
+}
+
+.lab-topbar {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-bottom-color: var(--lab-line) !important;
+  backdrop-filter: blur(16px);
+}
+
+.lab-user-trigger,
+.lab-topbar__bell,
+.lab-icon-button {
+  background: #ffffff !important;
+  border-color: var(--lab-line) !important;
+  color: var(--lab-text-soft) !important;
+}
+
+.lab-user-trigger:hover,
+.lab-topbar__bell:hover,
+.lab-icon-button:hover {
+  background: #f1f5f9 !important;
+  border-color: var(--lab-line-strong) !important;
+  color: var(--lab-text) !important;
+}
+
+.lab-user-menu__panel,
+.lab-panel,
+.lab-modal,
+.lab-resource-card,
+.lab-member-card,
+.lab-stat,
+.lab-enrollment-status,
+.lab-reader-status-panel,
+.lab-add-member__member {
+  background: #ffffff !important;
+  border-color: var(--lab-line) !important;
+  box-shadow: var(--lab-shadow);
+}
+
+.lab-panel {
+  background: #ffffff !important;
+}
+
+.lab-panel__head,
+.lab-modal__head,
+.lab-modal__footer,
+.lab-pagination,
+.lab-toolbar {
+  border-color: var(--lab-line) !important;
+}
+
+.lab-modal__footer {
+  background: #f8fafc !important;
+}
+
+.lab-button--outline {
+  background: #ffffff !important;
+  border-color: var(--lab-line-strong) !important;
+  color: var(--lab-text-soft) !important;
+}
+
+.lab-button--outline:hover,
+.lab-button--ghost:hover,
+.lab-user-menu__item:hover {
+  background: #f1f5f9 !important;
+  color: var(--lab-text) !important;
+}
+
+.lab-button--ghost {
+  color: var(--lab-muted) !important;
+}
+
+.lab-button--danger {
+  color: var(--lab-danger) !important;
+}
+
+.lab-badge--neutral {
+  background: var(--lab-surface) !important;
+  color: var(--lab-text-soft) !important;
+}
+
+.lab-skeleton {
+  background: linear-gradient(90deg, var(--lab-surface) 25%, var(--lab-surface-2) 50%, var(--lab-surface) 75%) !important;
+}
+
+.lab-empty__icon,
+.lab-stat__icon,
+.lab-alert__icon,
+.lab-notification__icon {
+  background: #f1f5f9 !important;
+}
+
+.lab-input,
+.lab-search input,
+.lab-select {
+  background: #ffffff !important;
+  color: var(--lab-text) !important;
+  border-color: var(--lab-line-strong) !important;
+}
+
+.lab-input:focus,
+.lab-search input:focus {
+  border-color: #9dbd4b !important;
+  box-shadow: 0 0 0 3px rgba(181, 232, 75, 0.2) !important;
+}
+
+.lab-segmented {
+  background: #f1f4f8 !important;
+  border-color: var(--lab-line) !important;
+}
+
+.lab-segmented__item.is-active {
+  background: var(--lab-surface) !important;
+  color: var(--lab-accent-text) !important;
+  box-shadow: var(--lab-shadow) !important;
+}
+
+.lab-tabs__count {
+  background: var(--lab-surface-2) !important;
+  color: var(--lab-text-soft) !important;
+}
+
+.lab-table th {
+  background: var(--lab-surface);
+  color: var(--lab-muted) !important;
+}
+
+.lab-table td {
+  color: var(--lab-text-soft) !important;
+  border-color: var(--lab-line) !important;
+}
+
+.lab-table tbody tr:hover,
+.lab-notification:hover {
+  background: var(--lab-surface-2) !important;
+}
+
+.lab-notification.is-unread {
+  background: #f7fbe9 !important;
+}
+
+.lab-activity-list__bar,
+.app-update__progress-track {
+  background: #e8edf4 !important;
+}
+
+.lab-offline-banner {
+  background: #fff8e6 !important;
+  border-color: #f4dfaa !important;
+}
+
+.lab-offline-banner span {
+  color: #805b16 !important;
+}
+
+.lab-profile-summary__banner {
+  background:
+    radial-gradient(circle at 82% 0%, rgba(181, 232, 75, 0.32), transparent 11rem),
+    linear-gradient(135deg, #eaf2d7, #f4f7ed 60%, #e8f0dc) !important;
+}
+
+.lab-scan__fingerprint {
+  background: #f8fafc !important;
+  border-color: var(--lab-line) !important;
+}
+
+.lab-sidebar-backdrop {
+  background: var(--lab-bg-raised) !important;
+}
+
+/* Login and password pages also remain light. */
+.login-page,
+.password-page {
+  background: #f6f8fb !important;
+  color: var(--lab-text) !important;
+}
+
+.login-brand,
+.login-brand__panel,
+.login-panel,
+.password-page__panel {
+  background: #ffffff !important;
+  color: var(--lab-text) !important;
+}
+
+.login-brand__copy h1,
+.login-brand__copy p,
+.login-panel h1,
+.login-panel h2,
+.password-page h1,
+.password-page h2 {
+  color: var(--lab-text) !important;
+}
+
+.login-brand__status,
+.login-brand__copy p,
+.login-panel__description,
+.password-page__description {
+  color: var(--lab-muted) !important;
+}
+
+/* Consistent responsive spacing and accessible keyboard focus. */
+.lab-panel,
+.lab-stat,
+.lab-resource-card,
+.lab-member-card,
+.lab-enrollment-status,
+.lab-reader-status-panel {
+  border-radius: 16px;
+}
+
+.lab-button:focus-visible,
+.lab-nav-link:focus-visible,
+.lab-icon-button:focus-visible,
+.lab-input:focus-visible,
+.lab-select:focus-visible,
+.lab-user-trigger:focus-visible {
+  outline: 3px solid rgba(133, 173, 45, 0.35) !important;
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .lab-sidebar {
+    background: #ffffff !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .lab-main {
+    padding-right: 1rem;
+    padding-left: 1rem;
+  }
+
+  .lab-topbar {
+    background: rgba(255, 255, 255, 0.96) !important;
+  }
+
+  .lab-page-header {
+    gap: 0.85rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-app *,
+  .lab-app *::before,
+  .lab-app *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
