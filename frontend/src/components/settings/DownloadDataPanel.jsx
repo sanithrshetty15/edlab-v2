@@ -10,7 +10,6 @@ import {
   TextInput,
 } from "../app/Ui";
 import { formatDate, formatDateRange, formatLabDateTime } from "../../utils/format";
-import templateDataUrl from "../../assets/images/lab-hours-template.png?dataurl";
 
 const YEARS = [1, 2, 3, 4];
 
@@ -38,25 +37,44 @@ async function buildReportPdf(year, from, to, rows) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
 
+  const templateDataUrl = await new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.src = "../../assets/images/lab-hours-template.png";
+  });
+
+  doc.addImage(templateDataUrl, "JPEG", 0, 0, pageWidth, pageHeight, "lab-template", "FAST");
+
   const body = [...rows].map((row, index) => {
     const hours = Number(row.total_seconds || 0) / 3600;
     const totalSeconds = Math.round(hours * 3600);
-    const hrs = Math.floor(totalSeconds / 3600);
-    const mins = Math.floor((totalSeconds % 3600) / 60);
-    const secs = totalSeconds % 60;
-    const timeStr = `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    const h = Math.floor(totalSeconds / 3600);
+    const m = Math.floor((totalSeconds % 3600) / 60);
+    const s = totalSeconds % 60;
+    const timeStr = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     return [index + 1, row.name || "", row.usn || "", timeStr];
   });
 
   autoTable(doc, {
     startY: 100,
-    head: [["SL. NO", "NAME", "USN", "TIME SPENT"]],
+    head: [["SL. NO", "NAME", "USN", "TIME SPENT (HH:MM:SS)"]],
     body,
     styles: {
       font: "helvetica",
       fontSize: 10,
       cellPadding: 6,
       overflow: "linebreak",
+      fillColor: false,
     },
     headStyles: {
       fillColor: ["#ececec"],
@@ -73,8 +91,8 @@ async function buildReportPdf(year, from, to, rows) {
     theme: "grid",
     showHead: "everyPage",
     margin: { top: 100, left: 44, right: 44 },
-    didDrawPage: (data) => {
-      doc.addImage(templateDataUrl, "PNG", 0, 0, pageWidth, pageHeight);
+    willDrawPage: (data) => {
+      doc.addImage("lab-template", "JPEG", 0, 0, pageWidth, pageHeight);
     },
   });
 
