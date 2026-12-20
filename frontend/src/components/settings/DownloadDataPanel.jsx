@@ -66,31 +66,44 @@ async function buildReportPdf(year, from, to, rows) {
   });
 
   autoTable(doc, {
-    startY: 100,
+    startY: 140,
     head: [["SL. NO", "NAME", "USN", "TIME SPENT (HH:MM:SS)"]],
     body,
     styles: {
       font: "helvetica",
       fontSize: 10,
       cellPadding: 6,
-      overflow: "linebreak",
+      overflow: "visible",
       fillColor: false,
+      valign: "middle",
     },
     headStyles: {
       fillColor: ["#ececec"],
       textColor: "#000",
       fontStyle: "bold",
-      fontSize: 9.5,
+      fontSize: 9,
+      minCellHeight: 26,
+      halign: "center",
+      valign: "middle",
+      overflow: "visible",
     },
     columnStyles: {
-      0: { cellWidth: 52, halign: "center" },
-      1: { cellWidth: 218 },
-      2: { cellWidth: 120 },
-      3: { cellWidth: 117, halign: "right" },
+      0: { cellWidth: 45, halign: "center" },
+      1: { cellWidth: 200, halign: "left" },
+      2: { cellWidth: 120, halign: "left" },
+      3: { cellWidth: 142, halign: "right" },
     },
     theme: "grid",
     showHead: "everyPage",
-    margin: { top: 100, left: 44, right: 44 },
+    margin: { top: 140, left: 44, right: 44, bottom: 50 },
+    tableLineStyle: {
+      lineColor: "#222222",
+      lineWidth: 0.7,
+    },
+    headLineStyle: {
+      lineColor: "#222222",
+      lineWidth: 0.7,
+    },
     willDrawPage: (data) => {
       doc.addImage("lab-template", "JPEG", 0, 0, pageWidth, pageHeight);
     },
