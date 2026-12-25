@@ -51,3 +51,33 @@ export function PetalSpinner({ className = "" }) {
     </svg>
   );
 }
+
+export function ArrowRightMini({ className = "" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+export function PenguinMark({ className = "" }) {
+  return (
+    <svg className={`ax-penguin ${className}`} viewBox="0 0 64 72" width="56" height="63" aria-hidden="true" focusable="false">
+      <g data-pg="belly">
+        <ellipse cx="23" cy="69" rx="8" ry="3.2" />
+        <ellipse cx="41" cy="69" rx="8" ry="3.2" />
+      </g>
+      <g data-pg="body">
+        <path d="M32 4C21 4 15 13 15 26C15 37 9 46 8 56C7.5 64 17 68 32 68C47 68 56.5 64 56 56C55 46 49 37 49 26C49 13 43 4 32 4Z" />
+        <path d="M12 34C4 42 3 54 8 59C12 52 14 44 15 38Z" />
+        <path d="M52 34C60 42 61 54 56 59C52 52 50 44 49 38Z" />
+      </g>
+      <ellipse data-pg="belly" cx="32" cy="45" rx="14.5" ry="20.5" />
+      <circle cx="25.5" cy="21" r="4.3" fill="#f5f5f1" />
+      <circle cx="38.5" cy="21" r="4.3" fill="#f5f5f1" />
+      <circle cx="26.2" cy="21.4" r="2.1" fill="#161616" />
+      <circle cx="37.8" cy="21.4" r="2.1" fill="#161616" />
+      <path d="M27.5 27.5L36.5 27.5L32 34Z" fill="#161616" />
+    </svg>
+  );
+}

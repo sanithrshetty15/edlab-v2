@@ -1,33 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { createArt, layoutForView } from "./authArt";
+import { PenguinMark } from "./AuthGraphics";
 import { ArrowLeftIcon } from "../app/AppIcons";
+import { navigate } from "../../utils/router";
 import portrait from "../../assets/images/edwins-portrait.png";
-import wordmarkLight from "../../assets/images/edwins-lab-wordmark-light.png";
 import "./auth.css";
 
-const SPLASH_KEY = "edwins_auth_splash_seen";
 const WORD = "EDWINS LAB";
+const PENGUIN_COLORS = [
+  ["#b3ef31", "#f5f5f1"],
+  ["#f5f5f1", "#b3ef31"],
+  ["#dff7a0", "#3f6212"],
+  ["#8fd61f", "#e4f9ad"],
+  ["#b3ef31", "#f5f5f1"],
+];
 
 function prefersReducedNow() {
   if (typeof window === "undefined" || !window.matchMedia) return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function readSplashSeen() {
-  try {
-    return window.sessionStorage.getItem(SPLASH_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function markSplashSeen() {
-  try {
-    window.sessionStorage.setItem(SPLASH_KEY, "1");
-  } catch {
-    return;
-  }
 }
 
 function usePrefersReducedMotion() {
@@ -42,11 +33,12 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
-export default function AuthShell({ view, renderView, onBack }) {
+export default function AuthShell({ view, layout, busy = false, renderView, onBack }) {
   const reduced = usePrefersReducedMotion();
   const [initial] = useState(() => ({
-    intro: !prefersReducedNow() && !readSplashSeen(),
+    intro: !prefersReducedNow(),
     view,
+    layout,
   }));
 
   const rootRef = useRef(null);
@@ -54,21 +46,20 @@ export default function AuthShell({ view, renderView, onBack }) {
   const svgRef = useRef(null);
   const artRef = useRef(null);
   const panelRef = useRef(null);
-  const logoRef = useRef(null);
+  const brandRef = useRef(null);
   const splashRef = useRef(null);
+  const introTlRef = useRef(null);
   const shownRef = useRef(view);
-  const viewRef = useRef(view);
+  const layoutPropRef = useRef(layout);
   const introActiveRef = useRef(initial.intro);
 
   const [intro, setIntro] = useState(initial.intro);
   const [shown, setShown] = useState(view);
-  const [layoutName, setLayoutName] = useState(
-    initial.intro ? "splash" : layoutForView(view),
-  );
+  const [layoutName, setLayoutName] = useState(initial.intro ? "splash" : layout);
 
-  useEffect(() => {
-    viewRef.current = view;
-  }, [view]);
+  useLayoutEffect(() => {
+    layoutPropRef.current = layout;
+  }, [layout]);
 
   useLayoutEffect(() => {
     shownRef.current = shown;
@@ -77,7 +68,7 @@ export default function AuthShell({ view, renderView, onBack }) {
   useLayoutEffect(() => {
     const art = createArt(svgRef.current, { animateIdle: !prefersReducedNow() });
     artRef.current = art;
-    art.set(initial.intro ? "splash" : layoutForView(initial.view));
+    art.set(initial.intro ? "splash" : initial.layout);
     if (!prefersReducedNow()) art.start();
     return () => {
       art.destroy();
@@ -91,14 +82,15 @@ export default function AuthShell({ view, renderView, onBack }) {
     const root = rootRef.current;
     const panel = panelRef.current;
     const splash = splashRef.current;
-    const logoEl = logoRef.current;
-    if (!art || !root || !panel || !splash || !logoEl) return undefined;
+    const brand = brandRef.current;
+    if (!art || !root || !panel || !splash || !brand) return undefined;
 
     const ctx = gsap.context(() => {
       const q = gsap.utils.selector(root);
       const group = q(".ax-splash__group")[0];
-      const leafA = q(".ax-splash__leaf--a")[0];
-      const leafB = q(".ax-splash__leaf--b")[0];
+      const penguin = q(".ax-splash__penguin")[0];
+      const bodyEls = q(".ax-splash__penguin [data-pg='body']");
+      const bellyEls = q(".ax-splash__penguin [data-pg='belly']");
       const logo = q(".ax-splash__logo")[0];
       const word = q(".ax-splash__word")[0];
       const letters = q(".ax-splash__word span");
@@ -106,68 +98,93 @@ export default function AuthShell({ view, renderView, onBack }) {
 
       art.set("splash");
       gsap.set(splash, { backgroundColor: "#161616" });
-      gsap.set(group, { clearProps: "transform" });
+      gsap.set(group, { clearProps: "transform", transformOrigin: "0% 0%" });
       const groupRect = group.getBoundingClientRect();
-      const logoRect = logoEl.getBoundingClientRect();
+      const brandRect = brand.getBoundingClientRect();
       const wordWidth = word.getBoundingClientRect().width;
-      const dx = logoRect.left + 40 - (groupRect.left + groupRect.width / 2);
-      const dy = logoRect.top + logoRect.height / 2 - (groupRect.top + groupRect.height / 2);
-      const scale = Math.max(0.22, (logoRect.height / groupRect.height) * 1.5);
+      const dx = brandRect.left - groupRect.left;
+      const dy = brandRect.top - groupRect.top;
+      const scale = brandRect.height / groupRect.height;
+      const markCenter = groupRect.width - wordWidth - 14;
 
       gsap.set(panel, { opacity: 1 });
       gsap.set(ins, { opacity: 0, y: 18 });
-      gsap.set([leafA, leafB], { opacity: 0, scale: 0.4, transformOrigin: "50% 50%" });
-      gsap.set(leafA, { x: -90, y: -60, rotate: -60 });
-      gsap.set(leafB, { x: 90, y: 60, rotate: 120 });
-      gsap.set(logo, { opacity: 0, scale: 0.7 });
+      gsap.set(brand, { opacity: 0, transition: "none" });
+      gsap.set(penguin, { opacity: 0, scale: 0.3, transformOrigin: "50% 60%" });
+      gsap.set(bodyEls, { fill: PENGUIN_COLORS[0][0] });
+      gsap.set(bellyEls, { fill: PENGUIN_COLORS[0][1] });
+      gsap.set(logo, { opacity: 0, scale: 0.5 });
       gsap.set(letters, { opacity: 0, y: 8 });
-      gsap.set(group, { x: wordWidth / 2 + 7 });
+      gsap.set(group, { x: (groupRect.width - markCenter) / 2 });
 
       const tl = gsap.timeline({
         onComplete: () => {
-          markSplashSeen();
           introActiveRef.current = false;
+          introTlRef.current = null;
+          gsap.set(brand, { clearProps: "opacity,transition" });
           gsap.set(ins, { clearProps: "opacity,transform" });
+          setLayoutName(layoutPropRef.current);
           setIntro(false);
         },
       });
+      introTlRef.current = tl;
 
-      tl.to([leafA, leafB], { x: 0, y: 0, rotate: (i) => (i ? 180 : 0), scale: 1, opacity: 1, duration: 0.9, ease: "power3.out" }, 0.3)
-        .to([leafA, leafB], { opacity: 0, scale: 0.8, duration: 0.3, ease: "power1.in" }, 1.15)
-        .to(logo, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.6)" }, 1.1)
-        .to(letters, { opacity: 1, y: 0, duration: 0.3, stagger: 0.055, ease: "power2.out" }, 1.55)
-        .to(group, { x: 0, duration: 0.6, ease: "power2.out" }, 1.55)
-        .add("out", 2.9)
-        .call(() => setLayoutName(layoutForView(viewRef.current)), null, "out")
-        .add(art.to(layoutForView(viewRef.current), { duration: 1.3, ease: "power3.inOut" }), "out")
-        .to(splash, { backgroundColor: "rgba(22,22,22,0)", duration: 0.9, ease: "power2.inOut" }, "out+=0.1")
-        .to(letters, { opacity: 0, duration: 0.25 }, "out")
-        .to(group, { x: dx, y: dy, scale, duration: 1, ease: "power3.inOut" }, "out")
-        .to(group, { opacity: 0, duration: 0.3 }, "out+=0.8")
-        .to(ins, { opacity: 1, y: 0, duration: 0.55, stagger: 0.07, ease: "power3.out" }, "out+=0.85");
+      tl.to(penguin, { opacity: 1, scale: 1, duration: 0.55, ease: "back.out(2.2)" }, 0.25);
+      tl.to(penguin, { keyframes: { rotate: [-8, 8, -6, 6, 0] }, duration: 1.5, ease: "sine.inOut" }, 0.7);
+      PENGUIN_COLORS.slice(1).forEach((pair, i) => {
+        tl.to(bodyEls, { fill: pair[0], duration: 0.28, ease: "power1.inOut" }, 0.7 + i * 0.32);
+        tl.to(bellyEls, { fill: pair[1], duration: 0.28, ease: "power1.inOut" }, 0.7 + i * 0.32);
+      });
+      tl.to(penguin, { opacity: 0, scale: 0.35, duration: 0.3, ease: "power2.in" }, 2.1);
+      tl.to(logo, { opacity: 1, scale: 1, duration: 0.55, ease: "back.out(1.8)" }, 2.15);
+      tl.to(letters, { opacity: 1, y: 0, duration: 0.3, stagger: 0.055, ease: "power2.out" }, 2.65);
+      tl.to(group, { x: 0, duration: 0.7, ease: "power2.out" }, 2.65);
+      tl.add("out", 3.9);
+      tl.call(() => setLayoutName(layoutPropRef.current), null, "out");
+      tl.add(art.to(layoutPropRef.current, { duration: 1.3, ease: "power3.inOut" }), "out");
+      tl.to(splash, { backgroundColor: "rgba(22,22,22,0)", duration: 0.9, ease: "power2.inOut" }, "out+=0.1");
+      tl.to(group, { x: dx, y: dy, scale, duration: 1, ease: "power3.inOut" }, "out");
+      tl.set(group, { opacity: 0 }, "out+=1.02");
+      tl.set(brand, { opacity: 1 }, "out+=1.02");
+      tl.to(ins, { opacity: 1, y: 0, duration: 0.55, stagger: 0.07, ease: "power3.out" }, "out+=0.85");
     }, root);
 
-    return () => ctx.revert();
+    return () => {
+      introTlRef.current = null;
+      ctx.revert();
+    };
   }, [initial]);
 
   useEffect(() => {
-    if (view === shownRef.current) return undefined;
+    if (introActiveRef.current) return;
     const art = artRef.current;
-    const nextLayout = layoutForView(view);
-    const sameLayout = layoutForView(shownRef.current) === nextLayout;
-    setLayoutName(nextLayout);
+    if (!art) return;
+    setLayoutName(layout);
+    if (art.name === layout) return;
+    if (reduced) art.set(layout);
+    else art.to(layout, { duration: 0.95, ease: "power3.inOut" });
+  }, [layout, reduced]);
 
-    if (reduced || !art || !panelRef.current) {
-      if (art) art.set(nextLayout);
+  useEffect(() => {
+    const art = artRef.current;
+    if (art && !reduced) art.setBusy(busy);
+  }, [busy, reduced]);
+
+  useEffect(() => {
+    if (view === shownRef.current) return undefined;
+    if (reduced || !panelRef.current) {
       setShown(view);
       return undefined;
     }
-
-    const tl = gsap.timeline();
-    if (!sameLayout) tl.add(art.to(nextLayout, { duration: 0.95, ease: "power3.inOut" }), 0);
-    tl.to(panelRef.current, { opacity: 0, y: -14, duration: 0.26, ease: "power2.in", onComplete: () => setShown(view) }, 0);
+    const tween = gsap.to(panelRef.current, {
+      opacity: 0,
+      y: -14,
+      duration: 0.26,
+      ease: "power2.in",
+      onComplete: () => setShown(view),
+    });
     return () => {
-      tl.kill();
+      tween.kill();
     };
   }, [view, reduced]);
 
@@ -200,6 +217,11 @@ export default function AuthShell({ view, renderView, onBack }) {
     return () => ctx.revert();
   }, [shown, reduced]);
 
+  const skipIntro = () => {
+    const tl = introTlRef.current;
+    if (tl && tl.time() < tl.labels.out) tl.seek("out");
+  };
+
   const panelLayout = layoutForView(shown);
 
   return (
@@ -212,9 +234,19 @@ export default function AuthShell({ view, renderView, onBack }) {
           <path data-sheet="" d="M0 0Z" />
         </svg>
 
-        <div className="ax-logo" ref={logoRef}>
-          <img src={wordmarkLight} alt="Edwins Lab" />
-        </div>
+        <a
+          className="ax-brand"
+          ref={brandRef}
+          href="/"
+          aria-label="Edwins Lab home"
+          onClick={(event) => {
+            event.preventDefault();
+            navigate("/");
+          }}
+        >
+          <img className="ax-brand__mark" src={portrait} alt="" />
+          <span className="ax-brand__text">{WORD}</span>
+        </a>
         <button
           type="button"
           className="ax-back"
@@ -231,15 +263,10 @@ export default function AuthShell({ view, renderView, onBack }) {
       </div>
 
       {intro && (
-        <div className="ax-splash" ref={splashRef} aria-hidden="true">
+        <div className="ax-splash" ref={splashRef} onClick={skipIntro} aria-hidden="true">
           <div className="ax-splash__group">
             <div className="ax-splash__mark">
-              <svg className="ax-splash__leaf ax-splash__leaf--a" viewBox="0 0 40 64" width="40" height="64">
-                <path d="M20 2 C34 16 36 40 20 62 C4 40 6 16 20 2 Z" fill="#b3ef31" />
-              </svg>
-              <svg className="ax-splash__leaf ax-splash__leaf--b" viewBox="0 0 40 64" width="40" height="64">
-                <path d="M20 2 C34 16 36 40 20 62 C4 40 6 16 20 2 Z" fill="#dff7a0" />
-              </svg>
+              <PenguinMark className="ax-splash__penguin" />
               <img className="ax-splash__logo" src={portrait} alt="" />
             </div>
             <div className="ax-splash__word">

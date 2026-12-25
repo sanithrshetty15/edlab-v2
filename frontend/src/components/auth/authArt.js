@@ -41,6 +41,17 @@ export const LAYOUTS = {
       band("#f5f5f1", 274, 12, 1.2, 3.1, -18, 3, 2.2, 1),
     ],
   },
+  admin: {
+    sheet: band("#ffffff", 292, 9, 1, 2.2, 0),
+    bands: [
+      band("#161616", -20, 0, 1, 0, 0),
+      band("#1d2a0b", 150, 20, 0.9, 1, 70, 6, 2.6, 0.4),
+      band("#2e4a0c", 188, 20, 1.1, 2.2, -60, 6, 2.1, 1.2),
+      band("#8fd61f", 222, 18, 1.3, 0.6, 50, 5, 2.4, 0.2),
+      band("#b3ef31", 248, 16, 1, 3, -44, 5, 2.2, 1),
+      band("#e4f9ad", 272, 12, 1.4, 1.5, 30, 4, 2, 2),
+    ],
+  },
   alt: {
     sheet: band("#ffffff", 352, 9, 1, 2.1, 0),
     bands: [
@@ -71,21 +82,27 @@ export function layoutForView(view) {
   return "plain";
 }
 
-function waveY(p, t, drift, k) {
+export function artLayoutFor(view, mode) {
+  if (view === "login") return mode === "admin" ? "admin" : "login";
+  return layoutForView(view);
+}
+
+function waveY(p, t, drift, k, boost) {
   const a = t * Math.PI * 2;
+  const gain = 1 + boost * 1.1;
   return (
     p.y +
     p.tilt * (t - 0.5) +
-    p.amp * Math.sin(a * p.freq + p.phase + drift * (0.6 + k * 0.13)) +
-    p.amp2 * Math.sin(a * p.freq2 + p.phase2 - drift * (0.4 + k * 0.09))
+    p.amp * gain * Math.sin(a * p.freq + p.phase + drift * (0.6 + k * 0.13)) +
+    p.amp2 * gain * Math.sin(a * p.freq2 + p.phase2 - drift * (0.4 + k * 0.09))
   );
 }
 
-function pathFor(p, drift, k) {
+function pathFor(p, drift, k, boost) {
   let d = "";
   for (let i = 0; i <= STEPS; i += 1) {
     const t = i / STEPS;
-    d += `${i ? "L" : "M"}${(t * VB_W).toFixed(1)} ${waveY(p, t, drift, k).toFixed(1)} `;
+    d += `${i ? "L" : "M"}${(t * VB_W).toFixed(1)} ${waveY(p, t, drift, k, boost).toFixed(1)} `;
   }
   return `${d}L${VB_W} ${VB_H} L0 ${VB_H} Z`;
 }
@@ -111,16 +128,18 @@ export function createArt(svg, { animateIdle = true } = {}) {
     bands: bandEls.map((_, i) => ({ ...LAYOUTS.login.bands[i] })),
     sheet: { ...LAYOUTS.login.sheet },
     drift: 0,
+    boost: 0,
   };
   let active = null;
+  let busyTween = null;
   let name = "login";
 
   const render = () => {
-    if (animateIdle) state.drift += 0.014;
+    if (animateIdle) state.drift += 0.014 * (1 + state.boost * 5);
     bandEls.forEach((el, i) => {
-      el.setAttribute("d", pathFor(state.bands[i], state.drift, i));
+      el.setAttribute("d", pathFor(state.bands[i], state.drift, i, state.boost));
     });
-    sheetEl.setAttribute("d", pathFor(state.sheet, state.drift * 0.5, 7));
+    sheetEl.setAttribute("d", pathFor(state.sheet, state.drift * 0.5, 7, state.boost * 0.4));
   };
 
   const set = (layoutName) => {
@@ -151,15 +170,26 @@ export function createArt(svg, { animateIdle = true } = {}) {
     return tl;
   };
 
+  const setBusy = (on) => {
+    if (busyTween) busyTween.kill();
+    busyTween = gsap.to(state, {
+      boost: on ? 1 : 0,
+      duration: on ? 0.5 : 1.1,
+      ease: "power2.inOut",
+    });
+  };
+
   return {
     set,
     to,
+    setBusy,
     start() {
       gsap.ticker.add(render);
     },
     destroy() {
       gsap.ticker.remove(render);
       if (active) active.kill();
+      if (busyTween) busyTween.kill();
       active = null;
     },
     get name() {

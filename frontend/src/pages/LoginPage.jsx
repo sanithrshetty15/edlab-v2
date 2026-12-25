@@ -11,8 +11,11 @@ import {
   UserIcon,
 } from "../components/app/AppIcons";
 import AuthShell from "../components/auth/AuthShell";
+import { artLayoutFor } from "../components/auth/authArt";
+import { showAuthSuccess } from "../components/auth/authSuccess";
 import OtpBoxes from "../components/auth/OtpBoxes";
 import {
+  ArrowRightMini,
   CheckBadge,
   EnvelopeGraphic,
   EyeIcon,
@@ -158,11 +161,33 @@ function AxPassword({ id, label, value, onChange, error, disabled, autoComplete,
 
 function SubmitButton({ loading, children, ...rest }) {
   return (
-    <button type="submit" className="ax-btn" disabled={loading} {...rest}>
-      {loading ? <span className="ax-btn__spinner" aria-hidden="true" /> : null}
-      {children}
+    <button
+      type="submit"
+      className="ax-btn"
+      disabled={loading}
+      aria-busy={loading || undefined}
+      {...rest}
+    >
+      <span className="ax-btn__label">{children}</span>
+      {loading ? (
+        <span className="ax-btn__spinner" aria-hidden="true" />
+      ) : (
+        <ArrowRightMini className="ax-btn__arrow" />
+      )}
     </button>
   );
+}
+
+function finishLogin(result, kind) {
+  const path = result?.mustChangePassword ? "/app/change-password" : "/app/dashboard";
+  showAuthSuccess({
+    title: kind === "verified" ? "You're verified" : "Welcome back",
+    subtitle:
+      kind === "verified"
+        ? "Your email is confirmed. Opening your dashboard…"
+        : "Opening your dashboard…",
+    onNavigate: () => navigate(path, { replace: true }),
+  });
 }
 
 export default function LoginPage({ sessionError, expired = false, initialView = "login" }) {
@@ -181,7 +206,6 @@ export default function LoginPage({ sessionError, expired = false, initialView =
   const [otp, setOtp] = useState("");
   const [otpContext, setOtpContext] = useState("admin");
   const [otpStatus, setOtpStatus] = useState("idle");
-  const [doneKind, setDoneKind] = useState("admin");
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(() =>
     googleCallback?.error ? new Error(googleLoginErrorMessage(googleCallback.error)) : null,
@@ -226,11 +250,7 @@ export default function LoginPage({ sessionError, expired = false, initialView =
         if (!result?.user) {
           throw new Error("The server did not complete the admin session.");
         }
-        if (result.mustChangePassword) {
-          navigate("/app/change-password", { replace: true });
-        } else {
-          navigate("/app/dashboard", { replace: true });
-        }
+        finishLogin(result, "member");
       })
       .catch((error) => setFormError(error))
       .finally(() => {
@@ -300,11 +320,7 @@ export default function LoginPage({ sessionError, expired = false, initialView =
           loginId: loginId.trim(),
           password,
         });
-        if (result.mustChangePassword) {
-          navigate("/app/change-password", { replace: true });
-        } else {
-          navigate("/app/dashboard", { replace: true });
-        }
+        finishLogin(result, "member");
         return;
       }
 
@@ -380,14 +396,7 @@ export default function LoginPage({ sessionError, expired = false, initialView =
       if (!result?.user) {
         throw new Error("The server did not complete the admin session.");
       }
-      setOtpStatus("idle");
-      setDoneKind("admin");
-      setView("done");
-      later(() => {
-        navigate(result.mustChangePassword ? "/app/change-password" : "/app/dashboard", {
-          replace: true,
-        });
-      }, 1500);
+      finishLogin(result, "verified");
     } catch (error) {
       setFormError(error);
       setOtpStatus("wrong");
@@ -439,7 +448,6 @@ export default function LoginPage({ sessionError, expired = false, initialView =
         newPassword,
         passwordConfirmation: newPasswordConfirmation,
       });
-      setDoneKind("reset");
       setNewPassword("");
       setNewPasswordConfirmation("");
       setView("done");
@@ -463,7 +471,7 @@ export default function LoginPage({ sessionError, expired = false, initialView =
 
   const backToLogin = () => {
     resetOtpState();
-    setMode(doneKind === "reset" ? "member" : mode);
+    setMode("member");
     goView("login");
   };
 
@@ -478,7 +486,11 @@ export default function LoginPage({ sessionError, expired = false, initialView =
     <>
       <div className="ax-head" data-in>
         <h1 className="ax-title">Welcome Back</h1>
-        <p className="ax-sub">Sign in to your Edwins Lab account.</p>
+        <p className="ax-sub ax-sub--swap" key={mode}>
+          {mode === "admin"
+            ? "Administrators sign in with a one-time code sent by email."
+            : "Sign in to your Edwins Lab account."}
+        </p>
       </div>
       <div className="ax-body">
         <div className="ax-alerts">
@@ -829,23 +841,18 @@ export default function LoginPage({ sessionError, expired = false, initialView =
         <EnvelopeGraphic />
       </div>
       <div data-in aria-live="polite">
-        <h1 className="ax-title ax-title--plain">
-          {doneKind === "admin" ? "You're verified" : "Password updated"}
-        </h1>
+        <h1 className="ax-title ax-title--plain">Password updated</h1>
         <p className="ax-sub ax-sub--plain">
-          {doneKind === "admin"
-            ? "Your email is confirmed. Signing you in…"
-            : "Your password was changed. Sign in with the new one."}
+          Your password was changed. Sign in with the new one.
         </p>
       </div>
       <CheckBadge />
-      {doneKind === "reset" && (
-        <div className="ax-done-actions" data-in>
-          <button type="button" className="ax-btn" onClick={backToLogin}>
-            Back to log in
-          </button>
-        </div>
-      )}
+      <div className="ax-done-actions" data-in>
+        <button type="button" className="ax-btn" onClick={backToLogin}>
+          <span className="ax-btn__label">Back to log in</span>
+          <ArrowRightMini className="ax-btn__arrow" />
+        </button>
+      </div>
     </div>
   );
 
@@ -860,6 +867,8 @@ export default function LoginPage({ sessionError, expired = false, initialView =
   return (
     <AuthShell
       view={view}
+      layout={artLayoutFor(view, mode)}
+      busy={submitting || otpStatus === "checking"}
       renderView={renderView}
       onBack={() => {
         setErrors({});
