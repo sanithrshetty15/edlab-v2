@@ -6796,23 +6796,23 @@ a.lab-activity__title:hover {
 
 :root {
   color-scheme: light;
-  --lab-bg: #f6f8fb;
-  --lab-bg-raised: #ffffff;
-  --lab-surface: #ffffff;
-  --lab-surface-2: #f1f4f8;
-  --lab-surface-3: #e8edf4;
-  --lab-line: #e2e8f0;
-  --lab-line-strong: #cbd5e1;
-  --lab-text: #172033;
-  --lab-text-soft: #344054;
-  --lab-muted: #667085;
-  --lab-faint: #8792a5;
-  --lab-accent: #b5e84b;
-  --lab-accent-strong: #a5d936;
-  --lab-accent-soft: #f0f8d9;
-  --lab-accent-line: #c7df8a;
-  --lab-accent-text: #385314;
-  --lab-shadow: 0 8px 28px rgba(15, 23, 42, 0.055);
+  --lab-bg: #f5f5f1;
+  --lab-bg-raised: #fbfbf7;
+  --lab-surface: #fbfbf7;
+  --lab-surface-2: #efefe9;
+  --lab-surface-3: #e5e5dc;
+  --lab-line: rgba(22,22,22,0.11);
+  --lab-line-strong: rgba(22,22,22,0.2);
+  --lab-text: #161616;
+  --lab-text-soft: #3f3f3a;
+  --lab-muted: #5f5f58;
+  --lab-faint: #76766d;
+  --lab-accent: #b3ef31;
+  --lab-accent-strong: #a3e01f;
+  --lab-accent-soft: rgba(179,239,49,0.24);
+  --lab-accent-line: rgba(63,98,18,0.35);
+  --lab-accent-text: #3f6212;
+  --lab-shadow: 0 8px 28px rgba(30, 30, 20, 0.08);
 }
 
 body.app-mode,
@@ -6823,19 +6823,21 @@ body.password-mode {
 }
 
 .lab-app {
-  background: #f6f8fb !important;
+  background: #f5f5f1 !important;
   color: var(--lab-text) !important;
 }
 
 .lab-app::before {
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.055) 1px, transparent 1px) !important;
+    linear-gradient(to right, rgba(22, 22, 22, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 22, 22, 0.035) 1px, transparent 1px) !important;
   opacity: 0.55;
 }
 
 .lab-sidebar {
-  background: var(--lab-bg-raised) !important;
+  background:
+    linear-gradient(180deg, rgba(179, 239, 49, 0.14), transparent 16rem),
+    #f1f1ea !important;
   color: var(--lab-text) !important;
   border-right: 1px solid var(--lab-line) !important;
   box-shadow: var(--lab-shadow) !important;
@@ -6858,7 +6860,7 @@ body.password-mode {
 }
 
 .lab-nav-link:hover {
-  background: #f1f5f9 !important;
+  background: #e5e5dc !important;
   color: #172033 !important;
 }
 
@@ -6880,7 +6882,7 @@ body.password-mode {
 }
 
 .lab-topbar {
-  background: rgba(255, 255, 255, 0.92) !important;
+  background: rgba(245, 245, 241, 0.92) !important;
   border-bottom-color: var(--lab-line) !important;
   backdrop-filter: blur(16px);
 }
@@ -6888,7 +6890,7 @@ body.password-mode {
 .lab-user-trigger,
 .lab-topbar__bell,
 .lab-icon-button {
-  background: #ffffff !important;
+  background: #fbfbf7 !important;
   border-color: var(--lab-line) !important;
   color: var(--lab-text-soft) !important;
 }
@@ -6896,7 +6898,7 @@ body.password-mode {
 .lab-user-trigger:hover,
 .lab-topbar__bell:hover,
 .lab-icon-button:hover {
-  background: #f1f5f9 !important;
+  background: #e5e5dc !important;
   border-color: var(--lab-line-strong) !important;
   color: var(--lab-text) !important;
 }
@@ -6910,13 +6912,13 @@ body.password-mode {
 .lab-enrollment-status,
 .lab-reader-status-panel,
 .lab-add-member__member {
-  background: #ffffff !important;
+  background: #fbfbf7 !important;
   border-color: var(--lab-line) !important;
   box-shadow: var(--lab-shadow);
 }
 
 .lab-panel {
-  background: #ffffff !important;
+  background: #fbfbf7 !important;
 }
 
 .lab-panel__head,
@@ -6928,11 +6930,11 @@ body.password-mode {
 }
 
 .lab-modal__footer {
-  background: #f8fafc !important;
+  background: #efefe9 !important;
 }
 
 .lab-button--outline {
-  background: #ffffff !important;
+  background: #fbfbf7 !important;
   border-color: var(--lab-line-strong) !important;
   color: var(--lab-text-soft) !important;
 }
@@ -6940,7 +6942,7 @@ body.password-mode {
 .lab-button--outline:hover,
 .lab-button--ghost:hover,
 .lab-user-menu__item:hover {
-  background: #f1f5f9 !important;
+  background: #e5e5dc !important;
   color: var(--lab-text) !important;
 }
 
@@ -6965,13 +6967,13 @@ body.password-mode {
 .lab-stat__icon,
 .lab-alert__icon,
 .lab-notification__icon {
-  background: #f1f5f9 !important;
+  background: #e5e5dc !important;
 }
 
 .lab-input,
 .lab-search input,
 .lab-select {
-  background: #ffffff !important;
+  background: #fbfbf7 !important;
   color: var(--lab-text) !important;
   border-color: var(--lab-line-strong) !important;
 }
@@ -7038,18 +7040,18 @@ body.password-mode {
 }
 
 .lab-scan__fingerprint {
-  background: #f8fafc !important;
+  background: #efefe9 !important;
   border-color: var(--lab-line) !important;
 }
 
 .lab-sidebar-backdrop {
-  background: var(--lab-bg-raised) !important;
+  background: rgba(22, 22, 22, 0.45) !important;
 }
 
 /* Login and password pages also remain light. */
 .login-page,
 .password-page {
-  background: #f6f8fb !important;
+  background: #f5f5f1 !important;
   color: var(--lab-text) !important;
 }
 
@@ -7057,7 +7059,7 @@ body.password-mode {
 .login-brand__panel,
 .login-panel,
 .password-page__panel {
-  background: #ffffff !important;
+  background: #fbfbf7 !important;
   color: var(--lab-text) !important;
 }
 
@@ -7099,7 +7101,7 @@ body.password-mode {
 
 @media (max-width: 900px) {
   .lab-sidebar {
-    background: #ffffff !important;
+    background: #fbfbf7 !important;
   }
 }
 
@@ -7110,7 +7112,7 @@ body.password-mode {
   }
 
   .lab-topbar {
-    background: rgba(255, 255, 255, 0.96) !important;
+    background: rgba(245, 245, 241, 0.96) !important;
   }
 
   .lab-page-header {

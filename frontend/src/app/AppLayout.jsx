@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import wordmarkLight from "../assets/images/edwins-lab-wordmark-light.png";
+import wordmarkLight from "../assets/images/edwins-lab-wordmark.png";
 import { useAuth } from "../auth/context";
 import { AppLink } from "../components/app/Link";
 import {
