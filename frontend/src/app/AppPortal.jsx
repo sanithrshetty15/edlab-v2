@@ -28,6 +28,7 @@ import AnalyticsPage from "../pages/app/admin/AnalyticsPage";
 import DevicesPage from "../pages/app/admin/DevicesPage";
 import NotFoundPage from "../pages/app/NotFoundPage";
 import { navigate, usePathname } from "../utils/router";
+import PrivacyPolicyPage from "../pages/PrivacyPolicy";
 
 const ADMIN_ROUTES = new Set([
   "/app/members",
@@ -98,6 +99,8 @@ function routeContent(pathname, isAdmin, navigate) {
       return isAdmin ? <AnalyticsPage /> : <AccessDenied />;
     case "/app/devices":
       return isAdmin ? <DevicesPage /> : <AccessDenied />;
+    case "/privacy":
+      return <PrivacyPolicyPage />;
     default:
       return <NotFoundPage />;
   }
@@ -114,7 +117,7 @@ function PortalRoutes() {
     if (auth.status === "loading") return;
 
     if (!auth.isAuthenticated) {
-      if (!isLogin && !isForgotPassword) navigate("/login", { replace: true });
+      if (!isLogin && !isForgotPassword && pathname !== "/privacy") navigate("/login", { replace: true });
       return;
     }
 
