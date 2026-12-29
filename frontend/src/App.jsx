@@ -6,6 +6,7 @@ import Navbar from "./components/layout/Navbar";
 import PwaUpdateBanner from "./components/pwa/PwaUpdateBanner";
 import AppUpdateGate from "./components/native/AppUpdateGate";
 import ExplorePage from "./pages/ExplorePage";
+import PrivacyPolicyPage from "./pages/PrivacyPolicy";
 import { Hero, About, Linux, Testimonials, Footer } from "./sections";
 import { refreshScrollTriggers } from "./utils/animations";
 import { navigate, usePathname } from "./utils/router";
@@ -14,6 +15,7 @@ const AppPortal = lazy(() => import("./app/AppPortal"));
 
 const HOME_TITLE = "Edwins Lab — College Open Source Technology Lab";
 const EXPLORE_TITLE = "Explore the Lab — Edwins Lab";
+const PRIVACY_TITLE = "Privacy Policy — Edwins Lab";
 
 function PortalLoading() {
   return (
@@ -44,6 +46,7 @@ export default function App() {
   const pathname = usePathname();
   const isNativeApp = Capacitor.isNativePlatform();
   const isExplore = pathname === "/explore";
+  const isPrivacy = pathname === "/privacy";
   const isPortalPath =
     pathname === "/login" ||
     pathname === "/forgot-password" ||
@@ -69,10 +72,12 @@ export default function App() {
 
     if (isExplore) {
       document.title = EXPLORE_TITLE;
+    } else if (isPrivacy) {
+      document.title = PRIVACY_TITLE;
     } else if (!isPortalPath) {
       document.title = HOME_TITLE;
     }
-  }, [isExplore, isNativeApp, isPortalPath]);
+  }, [isExplore, isPrivacy, isNativeApp, isPortalPath]);
 
   let content;
 
@@ -86,6 +91,8 @@ export default function App() {
     );
   } else if (isExplore) {
     content = <ExplorePage />;
+  } else if (isPrivacy) {
+    content = <PrivacyPolicyPage />;
   } else {
     content = (
       <Intro>
