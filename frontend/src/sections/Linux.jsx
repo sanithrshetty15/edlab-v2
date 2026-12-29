@@ -22,9 +22,25 @@ export default function Linux() {
   const tuxGateRef = useRef(null);
   const [activeId, setActiveId] = useState(linux.topics[0].id);
   const [tuxMounted, setTuxMounted] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const tabRefs = useRef([]);
 
+  // Detect mobile screen size
   useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+
+    const update = () => setIsMobile(media.matches);
+
+    update();
+    media.addEventListener("change", update);
+
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  // Lazy-load Tux only when approaching the viewport
+  useEffect(() => {
+    if (isMobile) return undefined;
+
     const node = tuxGateRef.current;
     if (!node) return undefined;
 
@@ -40,7 +56,7 @@ export default function Linux() {
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [isMobile]);
 
   const activeIndex = linux.topics.findIndex((topic) => topic.id === activeId);
   const activeTopic = linux.topics[activeIndex] ?? linux.topics[0];
@@ -178,12 +194,14 @@ export default function Linux() {
                 ref={tuxGateRef}
                 className="linux-stage relative mx-auto w-full max-w-[560px]"
               >
-                {tuxMounted ? (
-                  <Suspense fallback={<TuxPlaceholder />}>
-                    <TuxStage />
-                  </Suspense>
-                ) : (
-                  <TuxPlaceholder />
+                {!isMobile && (
+                  tuxMounted ? (
+                    <Suspense fallback={<TuxPlaceholder />}>
+                      <TuxStage />
+                    </Suspense>
+                  ) : (
+                    <TuxPlaceholder />
+                  )
                 )}
               </div>
             </div>
